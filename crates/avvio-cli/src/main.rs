@@ -7,9 +7,80 @@ use avvio_core::{
 };
 use avvio_platform::{assess_drive, format_risk_report, list_removable_devices, open_file_as_disk};
 use clap::Parser;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+
+// ── Config file types ──────────────────────────────────────────
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AvvioConfig {
+    source: SourceConfig,
+    target: TargetConfig,
+    #[serde(default)]
+    options: OptionsConfig,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SourceConfig {
+    path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TargetConfig {
+    path: String,
+    #[serde(default)]
+    format: Option<String>,
+    #[serde(default)]
+    size_gb: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct OptionsConfig {
+    #[serde(default = "default_scheme")]
+    scheme: String,
+    #[serde(default)]
+    win11_bypass: bool,
+    #[serde(default)]
+    ms2023_bootloaders: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+impl Default for OptionsConfig {
+    fn default() -> Self {
+        Self {
+            scheme: "gpt".into(),
+            win11_bypass: false,
+            ms2023_bootloaders: false,
+            force: false,
+        }
+    }
+}
+
+fn default_scheme() -> String { "gpt".into() }
+
+const CONFIG_TEMPLATE: &str = r#"# avvio configuration file
+# Generate with: avvio config init
+# Apply with:    avvio apply avvio.toml
+
+[source]
+path = "path/to/image.iso"
+
+[target]
+path = "/dev/sdX"              # Device path, or a filename for image output
+# format = "raw"               # raw | vhd | vmdk | qcow2 | vhdx (auto-detected from extension)
+# size_gb = 16                 # Required for image output
+
+[options]
+scheme = "gpt"                 # gpt | mbr
+win11_bypass = false           # TPM, Secure Boot, RAM bypass for Windows 11
+ms2023_bootloaders = false     # Use 2023 Secure Boot CA signed bootloaders
+force = false                  # Allow writing to non-removable devices
+"#;
+
+static CONFIG_HTML: &str = include_str!("../web/dist/index.html");
 
 #[derive(Parser)]
 #[command(name = "avvio", about = "Cross-platform bootable USB creator")]
@@ -20,6 +91,22 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Commands {
+    /// Apply a TOML config file (validate, confirm, write)
+    Apply {
+        /// Path to avvio.toml config file
+        config: PathBuf,
+        /// Validate and show plan without writing
+        #[arg(long)]
+        dry_run: bool,
+        /// Show detailed output during execution
+        #[arg(long, short)]
+        verbose: bool,
+    },
+    /// Generate or serve the config file tool
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
     /// Show ISO type, detected OS, and recommended partition scheme
     Info {
         /// Path to an ISO file
@@ -159,6 +246,22 @@ enum Commands {
 }
 
 #[derive(clap::Subcommand)]
+enum ConfigAction {
+    /// Write a template avvio.toml to the current directory
+    Init {
+        /// Output path (default: avvio.toml)
+        #[arg(long, default_value = "avvio.toml")]
+        output: PathBuf,
+    },
+    /// Open the web config generator in your browser
+    Open {
+        /// Port for the local server
+        #[arg(long, default_value = "7700")]
+        port: u16,
+    },
+}
+
+#[derive(clap::Subcommand)]
 enum MultibootAction {
     /// Plan a multi-boot layout for the given ISOs
     Plan {
@@ -195,6 +298,8 @@ enum MultibootAction {
 fn main() {
     let cli = Cli::parse();
     match cli.command {
+        Commands::Apply { config, dry_run, verbose } => cmd_apply(&config, dry_run, verbose),
+        Commands::Config { action } => cmd_config(action),
         Commands::Info { iso, json } => cmd_info(&iso, json),
         Commands::Plan {
             iso,
@@ -230,6 +335,365 @@ fn main() {
             boot_key_delay, ovmf_code, ovmf_vars, qemu,
         } => cmd_test_boot(&image, &mode, memory, timeout, auto_boot_key, boot_key_delay, ovmf_code, ovmf_vars, qemu),
     }
+}
+
+fn url_decode(s: &str) -> String {
+    let mut result = Vec::with_capacity(s.len());
+    let mut bytes = s.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let hi = bytes.next().and_then(|c| (c as char).to_digit(16));
+            let lo = bytes.next().and_then(|c| (c as char).to_digit(16));
+            if let (Some(h), Some(l)) = (hi, lo) {
+                result.push((h * 16 + l) as u8);
+            }
+        } else if b == b'+' {
+            result.push(b' ');
+        } else {
+            result.push(b);
+        }
+    }
+    String::from_utf8(result).unwrap_or_default()
+}
+
+// ── Config commands ───────────────────────────────────────────
+
+fn cmd_config(action: ConfigAction) {
+    match action {
+        ConfigAction::Init { output } => {
+            if output.exists() {
+                eprintln!("error: {} already exists (use a different --output path)", output.display());
+                std::process::exit(1);
+            }
+            std::fs::write(&output, CONFIG_TEMPLATE).unwrap_or_else(|e| {
+                eprintln!("error writing {}: {e}", output.display());
+                std::process::exit(1);
+            });
+            println!("Wrote {}", output.display());
+            println!();
+            println!("Next steps:");
+            println!("  1. Edit {} with your ISO and target", output.display());
+            println!("  2. avvio apply {} --dry-run   (validate)", output.display());
+            println!("  3. sudo avvio apply {}        (write)", output.display());
+        }
+        ConfigAction::Open { port } => {
+            use std::io::{Read as _, Write as _};
+            use std::net::TcpListener;
+
+            let addr = format!("127.0.0.1:{port}");
+            let listener = TcpListener::bind(&addr).unwrap_or_else(|e| {
+                eprintln!("error binding to {addr}: {e}");
+                std::process::exit(1);
+            });
+            let bound = listener.local_addr().unwrap();
+            let url = format!("http://{bound}");
+            println!("Config generator running at {url}");
+            println!("Press Ctrl-C to stop.");
+
+            #[cfg(target_os = "macos")]
+            { let _ = std::process::Command::new("open").arg(&url).spawn(); }
+            #[cfg(target_os = "linux")]
+            { let _ = std::process::Command::new("xdg-open").arg(&url).spawn(); }
+
+            for stream in listener.incoming() {
+                let mut stream = match stream {
+                    Ok(s) => s,
+                    Err(_) => continue,
+                };
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+
+                let request = String::from_utf8_lossy(&buf);
+                let first_line = request.lines().next().unwrap_or("");
+                let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+
+                let (status, content_type, body) = if path.starts_with("/api/devices") {
+                    let json = match list_removable_devices() {
+                        Ok(d) => serde_json::to_string(&d).unwrap_or_else(|_| "[]".into()),
+                        Err(_) => "[]".into(),
+                    };
+                    ("200 OK", "application/json", json)
+                } else if path.starts_with("/api/info?") {
+                    let iso_path = path.split("path=").nth(1)
+                        .map(|s| s.split('&').next().unwrap_or(s))
+                        .map(url_decode)
+                        .unwrap_or_default();
+                    if iso_path.is_empty() {
+                        ("400 Bad Request", "application/json", r#"{"error":"missing path"}"#.into())
+                    } else {
+                        match parse_iso(&PathBuf::from(&iso_path)) {
+                            Ok(info) => {
+                                let json = serde_json::to_string(&info).unwrap_or_else(|_| "{}".into());
+                                ("200 OK", "application/json", json)
+                            }
+                            Err(e) => {
+                                let json = format!(r#"{{"error":"{}"}}"#, e.to_string().replace('"', "'"));
+                                ("500 Internal Server Error", "application/json", json)
+                            }
+                        }
+                    }
+                } else if path.starts_with("/api/scan") {
+                    let scan_dir = path.split("dir=").nth(1)
+                        .map(|s| s.split('&').next().unwrap_or(s))
+                        .map(url_decode)
+                        .unwrap_or_default();
+                    let dirs: Vec<PathBuf> = if scan_dir.is_empty() {
+                        let home = std::env::var("HOME").unwrap_or_default();
+                        vec![
+                            PathBuf::from(&home).join("Downloads"),
+                            PathBuf::from(&home).join("Desktop"),
+                        ]
+                    } else {
+                        vec![PathBuf::from(&scan_dir)]
+                    };
+                    let mut found: Vec<serde_json::Value> = Vec::new();
+                    let extensions = ["iso", "img", "raw", "vhd", "vmdk", "qcow2"];
+                    for dir in &dirs {
+                        if let Ok(entries) = std::fs::read_dir(dir) {
+                            for entry in entries.flatten() {
+                                let p = entry.path();
+                                if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                                    if extensions.contains(&ext.to_ascii_lowercase().as_str()) {
+                                        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                                        let size_str = if size > 1_073_741_824 {
+                                            format!("{:.1} GB", size as f64 / 1_073_741_824.0)
+                                        } else {
+                                            format!("{:.0} MB", size as f64 / 1_048_576.0)
+                                        };
+                                        found.push(serde_json::json!({
+                                            "path": p.to_string_lossy(),
+                                            "name": p.file_name().unwrap_or_default().to_string_lossy(),
+                                            "size": size_str,
+                                            "bytes": size,
+                                        }));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    found.sort_by(|a, b| b["bytes"].as_u64().cmp(&a["bytes"].as_u64()));
+                    let json = serde_json::to_string(&found).unwrap_or_else(|_| "[]".into());
+                    ("200 OK", "application/json", json)
+                } else {
+                    ("200 OK", "text/html; charset=utf-8", CONFIG_HTML.to_string())
+                };
+
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n{}",
+                    body.len(), body
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        }
+    }
+}
+
+fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
+    let raw = std::fs::read_to_string(config_path).unwrap_or_else(|e| {
+        eprintln!("error reading {}: {e}", config_path.display());
+        std::process::exit(1);
+    });
+
+    let cfg: AvvioConfig = match toml::from_str(&raw) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("TOML validation failed");
+            eprintln!();
+            for line in e.to_string().lines() {
+                eprintln!("  {line}");
+            }
+            std::process::exit(1);
+        }
+    };
+
+    // ── Validate fields ───────────────────────────────────────
+    let mut errors: Vec<String> = Vec::new();
+
+    if cfg.source.path.is_empty() || cfg.source.path == "path/to/image.iso" {
+        errors.push("source.path: must be set to a real ISO/IMG file".into());
+    }
+    if cfg.target.path.is_empty() || cfg.target.path == "/dev/sdX" {
+        errors.push("target.path: must be set to a real device or output filename".into());
+    }
+
+    let is_image = cfg.target.size_gb.is_some()
+        || cfg.target.format.is_some()
+        || (!cfg.target.path.starts_with("/dev/") && !cfg.target.path.starts_with("/dev/disk"));
+
+    if is_image && cfg.target.size_gb.is_none() {
+        errors.push("target.size_gb: required when target is an image file".into());
+    }
+
+    let scheme_str = cfg.options.scheme.to_ascii_lowercase();
+    if scheme_str != "gpt" && scheme_str != "mbr" {
+        errors.push(format!("options.scheme: expected 'gpt' or 'mbr', got '{}'", cfg.options.scheme));
+    }
+
+    if let Some(ref fmt) = cfg.target.format {
+        let valid = ["raw", "img", "vhd", "vmdk", "qcow2", "vhdx"];
+        if !valid.contains(&fmt.to_ascii_lowercase().as_str()) {
+            errors.push(format!("target.format: expected one of {valid:?}, got '{fmt}'"));
+        }
+    }
+
+    if !errors.is_empty() {
+        eprintln!("Config validation failed ({} error{}):", errors.len(), if errors.len() == 1 { "" } else { "s" });
+        eprintln!();
+        for e in &errors {
+            eprintln!("  ✗ {e}");
+        }
+        std::process::exit(1);
+    }
+
+    // ── Resolve and display plan ──────────────────────────────
+    let iso_path = PathBuf::from(&cfg.source.path);
+    let target_path = PathBuf::from(&cfg.target.path);
+
+    println!("avvio apply — {}", config_path.display());
+    println!("{}",  "─".repeat(50));
+
+    if !iso_path.exists() {
+        eprintln!("  ✗ source not found: {}", iso_path.display());
+        std::process::exit(1);
+    }
+
+    let info = match parse_iso(&iso_path) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("  ✗ failed to parse ISO: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    println!("  source:     {}", iso_path.display());
+    println!("  volume ID:  {}", info.volume_id);
+    println!("  OS:         {}", match &info.os_detect {
+        OsDetect::Windows { version, is_win11 } => {
+            let mut s = "Windows".to_string();
+            if let Some(v) = version { s.push_str(&format!(" {v}")); }
+            if *is_win11 { s.push_str(" (Win11)"); }
+            s
+        }
+        OsDetect::Linux { distro } => {
+            let mut s = "Linux".to_string();
+            if let Some(d) = distro { s.push_str(&format!(" ({d})")); }
+            s
+        }
+        OsDetect::Unknown => "Unknown".into(),
+    });
+    println!("  ISO size:   {:.1} MB", info.volume_size as f64 / (1024.0 * 1024.0));
+    println!("  boot type:  {}", match info.boot_type {
+        BootType::None => "none",
+        BootType::BiosOnly => "BIOS only",
+        BootType::UefiOnly => "UEFI only",
+        BootType::BiosAndUefi => "BIOS + UEFI",
+    });
+
+    println!();
+    println!("  target:     {}", target_path.display());
+    if is_image {
+        let size_gb = cfg.target.size_gb.unwrap_or(16);
+        let fmt = cfg.target.format.as_deref().unwrap_or("raw");
+        println!("  mode:       image file ({size_gb} GB {fmt})");
+    } else {
+        println!("  mode:       device write");
+        // Show safety assessment
+        match list_removable_devices() {
+            Ok(devices) => {
+                let target_str = target_path.to_string_lossy().to_string();
+                if let Some(dev) = devices.iter().find(|d| d.path == target_str) {
+                    let risk = assess_drive(dev, info.volume_size);
+                    println!("  device:     {} {} ({:.1} GB)",
+                        dev.vendor.trim(), dev.model.trim(),
+                        dev.size as f64 / (1024.0 * 1024.0 * 1024.0));
+                    println!("  safety:     {:?}", risk.level);
+                    for w in &risk.warnings {
+                        println!("              ⚠ {w}");
+                    }
+                } else {
+                    println!("  device:     not found in device list");
+                    if !cfg.options.force {
+                        println!("              (use force = true to write to unrecognized devices)");
+                    }
+                }
+            }
+            Err(_) => { println!("  device:     unable to enumerate (need root?)"); }
+        }
+    }
+
+    let scheme = if scheme_str == "mbr" { PartitionScheme::Mbr } else { PartitionScheme::Gpt };
+    println!();
+    println!("  scheme:     {}", scheme_str.to_uppercase());
+    if cfg.options.win11_bypass {
+        println!("  bypass:     enabled (TPM, Secure Boot, RAM)");
+    }
+    if cfg.options.ms2023_bootloaders {
+        println!("  2023 CA:    enabled");
+    }
+    if cfg.options.force {
+        println!("  force:      enabled (safety checks bypassed)");
+    }
+
+    // ── Verbose: show partition plan ──────────────────────────
+    if verbose {
+        let drive_size = if is_image {
+            cfg.target.size_gb.unwrap_or(16) * 1024 * 1024 * 1024
+        } else {
+            16 * 1024 * 1024 * 1024
+        };
+        match plan_partitions(&info, scheme, drive_size) {
+            Ok(plan) => {
+                println!();
+                println!("  partition plan:");
+                println!("  write mode: {}", plan.write_mode);
+                if plan.needs_wim_split {
+                    println!("  WIM split:  required (install.wim > 4 GB on FAT32)");
+                }
+                for (i, p) in plan.partitions.iter().enumerate() {
+                    println!("    #{i} \"{}\" — {} {} [{}]{}",
+                        p.label, p.filesystem, p.size, p.partition_type,
+                        if p.bootable { " (boot)" } else { "" });
+                }
+            }
+            Err(e) => {
+                eprintln!();
+                eprintln!("  ✗ partition planning failed: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    println!();
+
+    if dry_run {
+        println!("  ✓ dry run complete — config is valid");
+        return;
+    }
+
+    // ── Confirm ───────────────────────────────────────────────
+    if !is_image {
+        eprintln!("  ⚠ THIS WILL ERASE ALL DATA ON {}", target_path.display());
+    }
+    eprint!("  Continue? [y/N] ");
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line).ok();
+    if !line.trim().eq_ignore_ascii_case("y") {
+        println!("  Cancelled.");
+        return;
+    }
+
+    // ── Execute ───────────────────────────────────────────────
+    println!();
+    cmd_write(
+        &iso_path,
+        &target_path,
+        &scheme_str,
+        cfg.options.win11_bypass,
+        cfg.options.ms2023_bootloaders,
+        cfg.target.size_gb,
+        cfg.target.format.as_deref(),
+    );
 }
 
 fn cmd_devices(json: bool) {

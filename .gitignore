@@ -29,3 +29,9 @@ test-iso/
 # Compiled TUI binaries
 tui/avvio-tui
 tui/tui
+.claude/
+.nimbalyst/
+
+# Web UI build artifacts
+crates/avvio-cli/web/node_modules/
+crates/avvio-cli/web/test-results/

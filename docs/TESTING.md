@@ -1,0 +1,44 @@
+# Testing
+
+## Running tests
+
+```sh
+# Rust — all crates (559 tests)
+cargo test --workspace
+
+# Web config generator — Playwright (58 tests)
+cd crates/avvio-cli/web && npx playwright test
+
+# Criterion benchmarks
+cargo bench -p avvio-simd
+```
+
+## Test coverage
+
+## ISO compatibility matrix
+
+Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio plan`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
+
+| ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
+|---|---|---|---|---|---|---|---|
+| Debian 13.8.0 netinst | 758 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Ubuntu 26.04.1 LTS | 6.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
+| Linux Mint 27 Cinnamon | 3.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
+| Raspberry Pi OS x86 | 2.6 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| AlmaLinux 10.3 KDE | 2.5 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Proxmox VE 9.3 | 1.7 GB | Linux (Proxmox) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB + installer) | no serial |
+| Windows 11 (26300) | 7.8 GB | Windows 11 | no | BIOS+UEFI | NTFS + UEFI:NTFS | PASS (auto-boot-key) | no serial |
+| Windows Server 2025 | 7.6 GB | Windows Server | no | BIOS+UEFI | NTFS + UEFI:NTFS | PASS (auto-boot-key) | no serial |
+| Arc Loader 5.0.15 | 3.7 GB | Xpenology (raw img) | n/a | MBR | n/a (raw disk) | PASS (GRUB + kernel) | PASS (GRUB + kernel) |
+
+**Notes:**
+- "no serial" in BIOS column means the boot loader doesn't redirect output to serial console — the ISO boots fine on real hardware, but headless detection can't see it.
+- Windows ISOs with >4 GB `install.wim` automatically get NTFS + UEFI:NTFS dual-partition layout.
+- `--auto-boot-key` injects PS/2 scancodes via QEMU monitor to bypass the Windows "Press any key to boot from CD" prompt in headless mode.
+
+## Requirements
+
+- Root/sudo for raw disk access
+- On macOS: `com.apple.security.device.usb` entitlement for release builds
+- NTFS formatting requires `mkfs.ntfs` (from ntfs-3g/ntfsprogs)
+- Ctrl-C during a write operation is safe — avvio catches the signal and exits cleanly
