@@ -5,18 +5,20 @@
 **Cross-platform bootable USB creator for Linux and macOS**
 
 [![License: Blue Oak 1.0.0](https://img.shields.io/badge/license-Blue%20Oak%201.0.0-4ba0f6)](LICENSE.md)
+[![GitHub stars](https://img.shields.io/github/stars/ParkWardRR/avvio-boot-creator?style=flat)](https://github.com/ParkWardRR/avvio-boot-creator/stargazers)
+[![GitHub last commit](https://img.shields.io/github/last-commit/ParkWardRR/avvio-boot-creator)](https://github.com/ParkWardRR/avvio-boot-creator/commits/main)
+[![GitHub issues](https://img.shields.io/github/issues/ParkWardRR/avvio-boot-creator)](https://github.com/ParkWardRR/avvio-boot-creator/issues)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
+
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Go](https://img.shields.io/badge/go-1.22%2B-00ADD8?logo=go)](https://go.dev/)
+[![Tests: 559](https://img.shields.io/badge/tests-559-brightgreen)]()
 [![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
 [![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
-[![Tests: 559](https://img.shields.io/badge/tests-559-brightgreen)]()
-[![GitHub last commit](https://img.shields.io/github/last-commit/ParkWardRR/avvio-boot-creator)](https://github.com/ParkWardRR/avvio-boot-creator/commits/main)
-[![GitHub stars](https://img.shields.io/github/stars/ParkWardRR/avvio-boot-creator?style=flat)](https://github.com/ParkWardRR/avvio-boot-creator/stargazers)
-[![GitHub issues](https://img.shields.io/github/issues/ParkWardRR/avvio-boot-creator)](https://github.com/ParkWardRR/avvio-boot-creator/issues)
-[![SIMD: SHA-NI / AVX-512 / NEON](https://img.shields.io/badge/SIMD-SHA--NI%20%7C%20AVX--512%20%7C%20NEON-blueviolet)]()
+
+[![SIMD: SHA-NI | AVX-512 | NEON](https://img.shields.io/badge/SIMD-SHA--NI%20%7C%20AVX--512%20%7C%20NEON-blueviolet)]()
 [![ISO: Windows 11](https://img.shields.io/badge/ISO-Windows%2011%20bypass-0078D4?logo=windows)](docs/windows-11-support.md)
 [![TUI: Bubble Tea](https://img.shields.io/badge/TUI-Bubble%20Tea-ff69b4?logo=go)](https://github.com/charmbracelet/bubbletea)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
 Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
