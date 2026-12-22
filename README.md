@@ -11,7 +11,7 @@
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
-[![Tests: 559+](https://img.shields.io/badge/tests-559%2B-brightgreen)]()
+[![Tests: 617+](https://img.shields.io/badge/tests-617%2B-brightgreen)]()
 [![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
 [![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
 
@@ -22,11 +22,15 @@
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
 Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
 
+**CLI** -- inspect, plan, verify, and write bootable images
+
 ![CLI — avvio info, plan, verify](docs/screenshots/hero-cli-screenshot.png)
 
 [CLI Demo — animated terminal simulation](docs/hero-cli.html "width=760 height=480")
 
-![Web Config Generator](docs/screenshots/hero-web-screenshot.png)
+**Web Config Generator** -- Svelte 5 + IBM Carbon dark theme, live TOML preview
+
+![Web Config Generator](docs/screenshots/web-config-default.png)
 
 [Web Config Generator — interactive preview](docs/hero-web.html "width=760 height=560")
 
@@ -205,7 +209,7 @@ avvio/
 └── docs/
     ├── windows-11-support.md   Windows 11 technical reference
     ├── simd-acceleration.md    SIMD backends and benchmarking guide
-    └── screenshots/            CLI screenshots (PNGs + VHS tape sources)
+    └── screenshots/            CLI + web config screenshots, VHS tape sources
 ```
 
 ### Crate breakdown
@@ -356,10 +360,10 @@ Two-tier approach:
 ## Testing
 
 ```sh
-# Rust -- all crates (559 tests)
+# Rust -- all crates (559 tests, verified on x86_64 and aarch64)
 cargo test --workspace
 
-# Web config generator -- Playwright (58 tests)
+# Web config generator -- Playwright (58 tests, Chromium headless)
 cd crates/avvio-cli/web && npx playwright test
 
 # Criterion benchmarks
