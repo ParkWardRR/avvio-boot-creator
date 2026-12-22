@@ -286,6 +286,19 @@ Block copy
 
 </details>
 
+## Windows 11 Support
+
+Full Windows 11 USB creation pipeline on Linux and macOS:
+
+- **ISO download** -- native HTTP client for the Microsoft catalog API (session handshake, SKU lookup, CDN download with resume)
+- **Requirement bypass** -- five independent mechanisms: appraiserres.dll stub, LabConfig registry keys (TPM/Secure Boot/RAM), BypassNRO, local account creation, BitLocker disable
+- **WIM splitting** -- pure-Rust splitter at 4094 MiB for FAT32 targets (no wimlib dependency)
+- **UEFI:NTFS** -- dual-partition layout (FAT32 ESP + NTFS data) for unmodified Windows files on GPT
+- **2023 Secure Boot CA** -- swap in `_EX` bootloaders for builds >= 26200
+- **Checksum integrity** -- md5sum manifest rehash after all patches
+
+See **[docs/windows-11-support.md](docs/windows-11-support.md)** for the full technical reference.
+
 ## VM Image Output
 
 Create installer disk images for any hypervisor -- not just USB drives.
