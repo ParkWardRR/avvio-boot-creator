@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Avvio Web Config Generator Preview</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --carbon-bg: #f4f4f4;
+    --carbon-white: #ffffff;
+    --carbon-text: #161616;
+    --carbon-text-secondary: #525252;
+    --carbon-text-placeholder: #a8a8a8;
+    --carbon-blue: #0f62fe;
+    --carbon-blue-hover: #0353e9;
+    --carbon-border: #e0e0e0;
+    --carbon-code-bg: #262626;
+    --carbon-code-text: #f4f4f4;
+    --carbon-green: #198038;
+    --carbon-teal: #009d9a;
+    --carbon-purple: #8a3ffc;
+    --carbon-yellow: #f1c21b;
+    --carbon-red: #da1e28;
+    --radius: 4px;
+    --shadow: 0 2px 6px rgba(0,0,0,0.08);
+    --shadow-lg: 0 4px 16px rgba(0,0,0,0.12);
+  }
+
+  body {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--carbon-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+  }
+
+  .window {
+    width: 680px;
+    background: var(--carbon-white);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* ── Window Chrome ──────────────────────── */
+  .chrome {
+    background: #e8e8e8;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--carbon-border);
+  }
+  .chrome-dots {
+    display: flex;
+    gap: 6px;
+  }
+  .chrome-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+  }
+  .chrome-dot.red { background: #ff5f57; }
+  .chrome-dot.yellow { background: #febc2e; }
+  .chrome-dot.green { background: #28c840; }
+  .chrome-title {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--carbon-text-secondary);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .chrome-spacer { width: 54px; }
+
+  /* ── Content ────────────────────────────── */
+  .content {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-height: 600px;
+    overflow: hidden;
+  }
+
+  /* ── Sections ───────────────────────────── */
+  .section {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  .section-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--carbon-text-secondary);
+    margin-bottom: 8px;
+  }
+
+  /* ── Input ──────────────────────────────── */
+  .input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .text-input {
+    flex: 1;
+    height: 40px;
+    padding: 0 14px;
+    border: none;
+    border-bottom: 1px solid var(--carbon-border);
+    background: var(--carbon-bg);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--carbon-text);
+    outline: none;
+  }
+  .text-input:focus, .text-input.active {
+    border-bottom-color: var(--carbon-blue);
+    box-shadow: inset 0 -1px 0 var(--carbon-blue);
+  }
+  .btn-sm {
+    height: 40px;
+    padding: 0 16px;
+    border: none;
+    background: var(--carbon-blue);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* ── Detection Banner ───────────────────── */
+  .detection {
+    margin-top: 10px;
+    background: #e5f6ff;
+    border-left: 3px solid var(--carbon-blue);
+    padding: 12px 14px;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  .detection-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--carbon-text);
+    margin-bottom: 4px;
+  }
+  .detection-meta {
+    font-size: 12px;
+    color: var(--carbon-text-secondary);
+  }
+  .pills {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .pill {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+  }
+  .pill.blue { background: #d0e2ff; color: #0043ce; }
+  .pill.yellow { background: #fcf4d6; color: #8e6a00; }
+  .pill.teal { background: #d9fbfb; color: #005d5d; }
+
+  /* ── Device List ────────────────────────── */
+  .device-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--carbon-bg);
+    border-radius: var(--radius);
+    border: 2px solid transparent;
+  }
+  .device-item.selected {
+    border-color: var(--carbon-blue);
+    background: #edf5ff;
+  }
+  .radio {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--carbon-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .radio.checked {
+    border-color: var(--carbon-blue);
+  }
+  .radio.checked::after {
+    content: '';
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--carbon-blue);
+  }
+  .device-icon { font-size: 18px; }
+  .device-info { flex: 1; }
+  .device-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--carbon-text);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .device-desc {
+    font-size: 12px;
+    color: var(--carbon-text-secondary);
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #d0e2ff;
+    color: #0043ce;
+  }
+  .device-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
+  /* ── Options ────────────────────────────── */
+  .scheme-toggle {
+    display: inline-flex;
+    border: 1px solid var(--carbon-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .scheme-btn {
+    padding: 6px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    background: var(--carbon-white);
+    color: var(--carbon-text-secondary);
+  }
+  .scheme-btn.active {
+    background: var(--carbon-blue);
+    color: #fff;
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+  }
+  .checkbox {
+    width: 18px; height: 18px;
+    border: 2px solid var(--carbon-text-secondary);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .checkbox.checked {
+    background: var(--carbon-blue);
+    border-color: var(--carbon-blue);
+  }
+  .checkbox.checked::after {
+    content: '';
+    width: 10px; height: 6px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) translateY(-1px);
+  }
+  .checkbox-label {
+    font-size: 13px;
+    color: var(--carbon-text);
+  }
+
+  /* ── TOML Output ────────────────────────── */
+  .code-block {
+    background: var(--carbon-code-bg);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+    color: var(--carbon-code-text);
+  }
+  .code-block .section-head { color: #78a9ff; }
+  .code-block .key { color: #82cfff; }
+  .code-block .eq { color: #a8a8a8; }
+  .code-block .str { color: #42be65; }
+  .code-block .bool { color: #be95ff; }
+
+  .btn-primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 44px;
+    border: none;
+    background: var(--carbon-blue);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: 'IBM Plex Sans', sans-serif;
+    cursor: pointer;
+    margin-top: 10px;
+    border-radius: var(--radius);
+  }
+  .btn-primary svg {
+    width: 16px; height: 16px;
+    fill: currentColor;
+  }
+
+  /* ── Command Preview ────────────────────── */
+  .cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--carbon-code-bg);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--carbon-code-text);
+  }
+  .cmd-prompt { color: var(--carbon-green); font-weight: 600; }
+  .cmd-flags-row {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .cmd-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .cmd-checkbox {
+    width: 16px; height: 16px;
+    border: 1.5px solid var(--carbon-text-secondary);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cmd-checkbox.checked {
+    background: var(--carbon-blue);
+    border-color: var(--carbon-blue);
+  }
+  .cmd-checkbox.checked::after {
+    content: '';
+    width: 8px; height: 5px;
+    border-left: 1.5px solid #fff;
+    border-bottom: 1.5px solid #fff;
+    transform: rotate(-45deg) translateY(-1px);
+  }
+  .cmd-checkbox-label {
+    font-size: 12px;
+    color: var(--carbon-text-secondary);
+  }
+
+  /* ── Pulse animation for CTA ────────────── */
+  @keyframes pulse-shadow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(15,98,254,0.3); }
+    50% { box-shadow: 0 0 0 8px rgba(15,98,254,0); }
+  }
+  .pulse { animation: pulse-shadow 2s ease-in-out infinite; }
+
+  /* ── Fade / slide keyframes ─────────────── */
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slideInLeft {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes fadeOut {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+  }
+  @keyframes checkIn {
+    0%   { transform: scale(0); opacity: 0; }
+    60%  { transform: scale(1.15); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* ── Typed text cursor ──────────────────── */
+  @keyframes blink-caret {
+    0%, 100% { border-right-color: transparent; }
+    50% { border-right-color: var(--carbon-blue); }
+  }
+  .typed-cursor {
+    border-right: 2px solid var(--carbon-blue);
+    animation: blink-caret 0.8s step-end infinite;
+    padding-right: 1px;
+  }
+
+  /* ── Stagger classes set by JS ──────────── */
+  .anim-in {
+    animation: fadeSlideIn 0.5s cubic-bezier(0.25,0.46,0.45,0.94) forwards;
+  }
+  .anim-slide-left {
+    animation: slideInLeft 0.4s cubic-bezier(0.25,0.46,0.45,0.94) forwards;
+  }
+  .anim-fade-out {
+    animation: fadeOut 0.6s ease forwards;
+  }
+</style>
+</head>
+<body>
+
+<div class="window" id="window">
+  <!-- Window Chrome -->
+  <div class="chrome">
+    <div class="chrome-dots">
+      <div class="chrome-dot red"></div>
+      <div class="chrome-dot yellow"></div>
+      <div class="chrome-dot green"></div>
+    </div>
+    <div class="chrome-title">avvio config open — localhost:7700</div>
+    <div class="chrome-spacer"></div>
+  </div>
+
+  <div class="content" id="content">
+
+    <!-- Step 1: Source -->
+    <div class="section" id="s-source">
+      <div class="section-label">Source</div>
+      <div class="input-row">
+        <input type="text" class="text-input active" id="iso-input" readonly value="">
+        <button class="btn-sm">Browse</button>
+      </div>
+      <div class="detection" id="detection">
+        <div class="detection-title">Windows 11 (build 26100)</div>
+        <div class="detection-meta">UEFI + BIOS · 6.2 GB · install.wim: 5.1 GB</div>
+        <div class="pills">
+          <span class="pill blue">GPT recommended</span>
+          <span class="pill yellow">WIM split needed</span>
+          <span class="pill teal">Min 8 GB USB</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Target -->
+    <div class="section" id="s-target">
+      <div class="device-header">
+        <div class="section-label" style="margin-bottom:0">Target</div>
+        <span class="badge">1 USB device detected</span>
+      </div>
+      <div class="device-item selected">
+        <div class="radio checked"></div>
+        <span class="device-icon">💾</span>
+        <div class="device-info">
+          <div class="device-name">/dev/sdb</div>
+          <div class="device-desc">SanDisk Ultra 32 GB (removable)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Options -->
+    <div class="section" id="s-options">
+      <div class="section-label">Options</div>
+      <div class="scheme-toggle">
+        <button class="scheme-btn active">GPT</button>
+        <button class="scheme-btn">MBR</button>
+      </div>
+      <div class="checkbox-row">
+        <div class="checkbox" id="cb-win11"></div>
+        <span class="checkbox-label">Windows 11 requirement bypass</span>
+      </div>
+      <div class="checkbox-row">
+        <div class="checkbox" id="cb-ca"></div>
+        <span class="checkbox-label">2023 Secure Boot CA bootloaders</span>
+      </div>
+    </div>
+
+    <!-- Step 4: TOML Output -->
+    <div class="section" id="s-toml">
+      <div class="section-label">Generated Config</div>
+      <div class="code-block" id="toml-code"></div>
+      <button class="btn-primary pulse" id="download-btn">
+        <svg viewBox="0 0 16 16"><path d="M8 1v9.2l3.1-3.1.7.7L8 11.6 4.2 7.8l.7-.7L8 10.2V1h0zM2 13h12v1H2z"/></svg>
+        Download avvio.toml
+      </button>
+    </div>
+
+    <!-- Step 5: Command Preview -->
+    <div class="section" id="s-cmd">
+      <div class="section-label">Run</div>
+      <div class="cmd-row">
+        <span class="cmd-prompt">$</span>
+        <span>avvio apply avvio.toml --dry-run --verbose</span>
+      </div>
+      <div class="cmd-flags-row">
+        <div class="cmd-checkbox-row">
+          <div class="cmd-checkbox checked" id="cmd-cb-dry"></div>
+          <span class="cmd-checkbox-label">--dry-run</span>
+        </div>
+        <div class="cmd-checkbox-row">
+          <div class="cmd-checkbox checked" id="cmd-cb-verbose"></div>
+          <span class="cmd-checkbox-label">--verbose</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const TOML_HTML =
+  '<span class="section-head">[source]</span>\n' +
+  '<span class="key">path</span> <span class="eq">=</span> <span class="str">"Win11_24H2.iso"</span>\n\n' +
+  '<span class="section-head">[target]</span>\n' +
+  '<span class="key">path</span> <span class="eq">=</span> <span class="str">"/dev/sdb"</span>\n\n' +
+  '<span class="section-head">[options]</span>\n' +
+  '<span class="key">scheme</span> <span class="eq">=</span> <span class="str">"gpt"</span>\n' +
+  '<span class="key">win11_bypass</span> <span class="eq">=</span> <span class="bool">true</span>\n' +
+  '<span class="key">ms2023_bootloaders</span> <span class="eq">=</span> <span class="bool">true</span>';
+
+const ISO_PATH = '/Users/demo/Downloads/Win11_24H2.iso';
+
+function animateIn(el, delay) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      el.classList.add('anim-in');
+      resolve();
+    }, delay);
+  });
+}
+
+function slideIn(el, delay) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      el.classList.add('anim-slide-left');
+      resolve();
+    }, delay);
+  });
+}
+
+function typeText(el, text, speed) {
+  return new Promise(resolve => {
+    let i = 0;
+    el.classList.add('typed-cursor');
+    const iv = setInterval(() => {
+      el.value = text.slice(0, ++i);
+      if (i >= text.length) {
+        clearInterval(iv);
+        el.classList.remove('typed-cursor');
+        resolve();
+      }
+    }, speed);
+  });
+}
+
+function checkBox(el, delay) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      el.classList.add('checked');
+      el.style.animation = 'checkIn 0.3s ease forwards';
+      resolve();
+    }, delay);
+  });
+}
+
+function typeToml(el, html, speed) {
+  return new Promise(resolve => {
+    const plain = html.replace(/<[^>]+>/g, '');
+    let charIdx = 0;
+    const iv = setInterval(() => {
+      charIdx += 2;
+      if (charIdx >= plain.length) {
+        clearInterval(iv);
+        el.innerHTML = html;
+        resolve();
+        return;
+      }
+      const partial = plain.slice(0, charIdx);
+      el.textContent = partial;
+    }, speed);
+  });
+}
+
+async function runCycle() {
+  const src    = document.getElementById('s-source');
+  const det    = document.getElementById('detection');
+  const tgt    = document.getElementById('s-target');
+  const opts   = document.getElementById('s-options');
+  const toml   = document.getElementById('s-toml');
+  const cmd    = document.getElementById('s-cmd');
+  const input  = document.getElementById('iso-input');
+  const cbWin  = document.getElementById('cb-win11');
+  const cbCa   = document.getElementById('cb-ca');
+  const tomlEl = document.getElementById('toml-code');
+  const btn    = document.getElementById('download-btn');
+  const cmdDry = document.getElementById('cmd-cb-dry');
+  const cmdV   = document.getElementById('cmd-cb-verbose');
+
+  // Reset
+  [src, tgt, opts, toml, cmd].forEach(el => {
+    el.classList.remove('anim-in', 'anim-fade-out');
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(12px)';
+  });
+  det.classList.remove('anim-slide-left', 'anim-fade-out');
+  det.style.opacity = '0';
+  input.value = '';
+  input.classList.remove('typed-cursor');
+  cbWin.classList.remove('checked'); cbWin.style.animation = '';
+  cbCa.classList.remove('checked'); cbCa.style.animation = '';
+  cmdDry.classList.remove('checked');
+  cmdV.classList.remove('checked');
+  tomlEl.innerHTML = '';
+  btn.classList.remove('pulse');
+
+  await new Promise(r => setTimeout(r, 400));
+
+  // Step 1: Source
+  await animateIn(src, 0);
+  await new Promise(r => setTimeout(r, 300));
+  await typeText(input, ISO_PATH, 28);
+  await slideIn(det, 400);
+
+  // Step 2: Target
+  await animateIn(tgt, 600);
+
+  // Step 3: Options
+  await animateIn(opts, 600);
+  await checkBox(cbWin, 500);
+  await checkBox(cbCa, 400);
+
+  // Step 4: TOML
+  await animateIn(toml, 500);
+  await typeToml(tomlEl, TOML_HTML, 25);
+  btn.classList.add('pulse');
+
+  // Step 5: Command
+  await animateIn(cmd, 500);
+  await new Promise(r => setTimeout(r, 200));
+  cmdDry.classList.add('checked');
+  await new Promise(r => setTimeout(r, 300));
+  cmdV.classList.add('checked');
+
+  // Hold
+  await new Promise(r => setTimeout(r, 3000));
+
+  // Fade out
+  [src, det, tgt, opts, toml, cmd].forEach(el => {
+    el.classList.add('anim-fade-out');
+  });
+
+  await new Promise(r => setTimeout(r, 800));
+
+  // Loop
+  runCycle();
+}
+
+runCycle();
+</script>
+</body>
+</html>

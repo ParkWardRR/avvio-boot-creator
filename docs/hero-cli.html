@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>avvio — CLI Demo</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: #13141c;
+    font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  }
+
+  .terminal {
+    width: 720px;
+    background: #1a1b26;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(122, 162, 247, 0.1),
+      0 8px 32px rgba(0, 0, 0, 0.5),
+      0 0 60px rgba(122, 162, 247, 0.04);
+    animation: glow 4s ease-in-out infinite;
+  }
+
+  @keyframes glow {
+    0%, 100% { box-shadow: 0 0 0 1px rgba(122,162,247,0.1), 0 8px 32px rgba(0,0,0,0.5), 0 0 60px rgba(122,162,247,0.04); }
+    50%      { box-shadow: 0 0 0 1px rgba(122,162,247,0.18), 0 8px 32px rgba(0,0,0,0.5), 0 0 80px rgba(122,162,247,0.08); }
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    background: #16171f;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    user-select: none;
+  }
+
+  .dots {
+    display: flex;
+    gap: 7px;
+  }
+
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+
+  .dot-red    { background: #ff5f57; }
+  .dot-yellow { background: #febc2e; }
+  .dot-green  { background: #28c840; }
+
+  .titlebar-text {
+    flex: 1;
+    text-align: center;
+    color: #565f89;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    margin-right: 50px;
+  }
+
+  .content {
+    padding: 16px 18px 20px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    min-height: 320px;
+  }
+
+  .line {
+    white-space: pre;
+    min-height: 1.65em;
+  }
+
+  .prompt  { color: #9ece6a; }
+  .cmd     { color: #c0caf5; }
+  .grey    { color: #9aa5ce; }
+  .cyan    { color: #7dcfff; }
+  .blue    { color: #7aa2f7; }
+  .green   { color: #9ece6a; }
+  .dim     { color: #565f89; }
+
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 16px;
+    background: #c0caf5;
+    vertical-align: text-bottom;
+    margin-left: 1px;
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0; }
+  }
+
+  .progress-bar {
+    display: inline-block;
+  }
+
+  .progress-fill {
+    color: #7aa2f7;
+  }
+
+  .progress-empty {
+    color: #24283b;
+  }
+</style>
+</head>
+<body>
+
+<div class="terminal">
+  <div class="titlebar">
+    <div class="dots">
+      <div class="dot dot-red"></div>
+      <div class="dot dot-yellow"></div>
+      <div class="dot dot-green"></div>
+    </div>
+    <div class="titlebar-text">avvio — Terminal</div>
+  </div>
+  <div class="content" id="content"></div>
+</div>
+
+<script>
+const TYPING_SPEED = 55;
+const LINE_STAGGER = 180;
+const PAUSE_AFTER_CMD = 400;
+const PAUSE_BETWEEN = 900;
+const PAUSE_END = 3500;
+
+const sequences = [
+  {
+    cmd: 'avvio info win11_24H2.iso',
+    output: [
+      { parts: [
+        { text: '  ISO:         ', cls: 'grey' },
+        { text: 'Win11_24H2_English_x64.iso', cls: 'cyan' }
+      ]},
+      { parts: [
+        { text: '  Type:        ', cls: 'grey' },
+        { text: 'Windows 11', cls: 'blue' },
+        { text: ' (build 26100)', cls: 'grey' }
+      ]},
+      { parts: [
+        { text: '  Size:        ', cls: 'grey' },
+        { text: '6.2 GB', cls: 'cyan' }
+      ]},
+      { parts: [
+        { text: '  Boot:        ', cls: 'grey' },
+        { text: 'UEFI + Legacy BIOS', cls: 'cyan' }
+      ]},
+      { parts: [
+        { text: '  install.wim: ', cls: 'grey' },
+        { text: '5.1 GB', cls: 'cyan' },
+        { text: ' (exceeds FAT32 limit → WIM split or UEFI:NTFS)', cls: 'dim' }
+      ]}
+    ]
+  },
+  {
+    cmd: 'avvio plan win11_24H2.iso --scheme gpt',
+    output: [
+      { parts: [
+        { text: '  Partition 1  ', cls: 'grey' },
+        { text: 'FAT32', cls: 'cyan' },
+        { text: '   260 MB    ', cls: 'grey' },
+        { text: 'ESP (UEFI:NTFS loader)', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '  Partition 2  ', cls: 'grey' },
+        { text: 'NTFS', cls: 'cyan' },
+        { text: '    5.9 GB    ', cls: 'grey' },
+        { text: 'Windows files (unmodified)', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '  Strategy:    ', cls: 'grey' },
+        { text: 'UEFI:NTFS dual-partition', cls: 'cyan' }
+      ]}
+    ]
+  },
+  {
+    cmd: 'avvio verify win11_24H2.iso --sha256 a4c4b1...',
+    progress: true,
+    output: [
+      { parts: [
+        { text: '  Backend:  ', cls: 'grey' },
+        { text: 'NEON SHA2', cls: 'cyan' },
+        { text: ' (6.5x vs scalar)', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '  Speed:    ', cls: 'grey' },
+        { text: '2,695 MB/s', cls: 'cyan' }
+      ]},
+      { parts: [
+        { text: '  ✓ ', cls: 'green' },
+        { text: 'SHA-256 verified', cls: 'green' }
+      ]}
+    ]
+  }
+];
+
+const el = document.getElementById('content');
+let running = true;
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+function addLine() {
+  const div = document.createElement('div');
+  div.className = 'line';
+  el.appendChild(div);
+  return div;
+}
+
+function renderParts(line, parts) {
+  line.innerHTML = '';
+  for (const p of parts) {
+    const span = document.createElement('span');
+    span.className = p.cls || '';
+    span.textContent = p.text;
+    line.appendChild(span);
+  }
+}
+
+async function typeCommand(line, cmd) {
+  const promptSpan = document.createElement('span');
+  promptSpan.className = 'prompt';
+  promptSpan.textContent = '❯ ';
+  line.appendChild(promptSpan);
+
+  const cmdSpan = document.createElement('span');
+  cmdSpan.className = 'cmd';
+  line.appendChild(cmdSpan);
+
+  const cursorSpan = document.createElement('span');
+  cursorSpan.className = 'cursor';
+  cursorSpan.innerHTML = '&nbsp;';
+  line.appendChild(cursorSpan);
+
+  for (let i = 0; i < cmd.length; i++) {
+    cmdSpan.textContent = cmd.slice(0, i + 1);
+    await sleep(TYPING_SPEED + Math.random() * 25 - 12);
+  }
+
+  cursorSpan.remove();
+}
+
+async function animateProgress(line) {
+  const width = 32;
+  const totalSteps = 20;
+
+  for (let step = 0; step <= totalSteps; step++) {
+    const pct = Math.round((step / totalSteps) * 100);
+    const filled = Math.round((step / totalSteps) * width);
+    const empty = width - filled;
+
+    line.innerHTML =
+      '<span class="grey">  Hashing  </span>' +
+      '<span class="progress-fill">' + '█'.repeat(filled) + '</span>' +
+      '<span class="progress-empty">' + '░'.repeat(empty) + '</span>' +
+      '<span class="grey">  ' + String(pct).padStart(3) + '%</span>';
+
+    await sleep(80);
+  }
+
+  await sleep(200);
+}
+
+async function runAnimation() {
+  while (running) {
+    el.innerHTML = '';
+
+    for (let si = 0; si < sequences.length; si++) {
+      const seq = sequences[si];
+
+      if (si > 0) {
+        addLine();
+        await sleep(PAUSE_BETWEEN);
+      }
+
+      const cmdLine = addLine();
+      await typeCommand(cmdLine, seq.cmd);
+      await sleep(PAUSE_AFTER_CMD);
+
+      if (seq.progress) {
+        const progressLine = addLine();
+        await animateProgress(progressLine);
+        progressLine.remove();
+      }
+
+      for (const outputLine of seq.output) {
+        const line = addLine();
+        renderParts(line, outputLine.parts);
+        await sleep(LINE_STAGGER);
+      }
+    }
+
+    addLine();
+    const endLine = addLine();
+    const promptSpan = document.createElement('span');
+    promptSpan.className = 'prompt';
+    promptSpan.textContent = '❯ ';
+    endLine.appendChild(promptSpan);
+    const cursorSpan = document.createElement('span');
+    cursorSpan.className = 'cursor';
+    cursorSpan.innerHTML = '&nbsp;';
+    endLine.appendChild(cursorSpan);
+
+    await sleep(PAUSE_END);
+  }
+}
+
+runAnimation();
+</script>
+</body>
+</html>

@@ -11,19 +11,20 @@
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
-[![Go](https://img.shields.io/badge/go-1.22%2B-00ADD8?logo=go)](https://go.dev/)
-[![Tests: 559](https://img.shields.io/badge/tests-559-brightgreen)]()
+[![Tests: 559+](https://img.shields.io/badge/tests-559%2B-brightgreen)]()
 [![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
 [![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
 
 [![SIMD: SHA-NI | AVX-512 | NEON](https://img.shields.io/badge/SIMD-SHA--NI%20%7C%20AVX--512%20%7C%20NEON-blueviolet)]()
 [![ISO: Windows 11](https://img.shields.io/badge/ISO-Windows%2011%20bypass-0078D4?logo=windows)](docs/windows-11-support.md)
-[![TUI: Bubble Tea](https://img.shields.io/badge/TUI-Bubble%20Tea-ff69b4?logo=go)](https://github.com/charmbracelet/bubbletea)
+[![Web Config](https://img.shields.io/badge/config-Svelte%205%20%2B%20IBM%20Carbon-0f62fe?logo=svelte)](docs/hero-web.html)
 
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
 Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
 
-<img src="docs/screenshots/tour.gif" alt="Avvio TUI tour" width="760"/>
+[CLI Demo — animated terminal simulation](docs/hero-cli.html "width=760 height=480")
+
+[Web Config Generator — interactive preview](docs/hero-web.html "width=760 height=560")
 
 </div>
 
@@ -64,24 +65,13 @@ Avvio brings all three models to Linux and macOS:
 | **Drive safety model** | Basic removable check | -- | Yes | Risk levels (Safe/Caution/Dangerous) + `--force` |
 | **Ctrl-C safe** | Cooperative cancel | -- | -- | Cooperative signal at every phase boundary |
 | | | | | |
-| **GUI** | Yes | Yes (web) | Yes (Electron) | -- |
-| **CLI** | `rufus -i` | Yes | -- | 10 subcommands, `--json` for scripting |
-| **TUI** | -- | -- | -- | Yes (Bubble Tea, full CLI parity) |
+| **GUI** | Yes | Yes (web) | Yes (Electron) | Web config generator (Svelte 5 + IBM Carbon) |
+| **CLI** | `rufus -i` | Yes | -- | 12 subcommands, `--json` for scripting |
+| **Config file** | -- | -- | -- | TOML (generate via web UI, apply via CLI) |
 
 Rufus is Windows-only with the richest GUI. Ventoy pioneered multi-boot but doesn't do single-ISO writes or VM images. Etcher is the simplest cross-platform option but lacks Windows support features. Avvio brings all these capabilities to Linux and macOS in a single binary.
 
 ## Screenshots
-
-The TUI uses a **Tokyo Night** color scheme with a two-column sidebar + content layout, animated pixel-font banner, spring-physics caret, and neon gradient progress bar. Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) + [Lip Gloss](https://github.com/charmbracelet/lipgloss) + [Harmonica](https://github.com/charmbracelet/harmonica).
-
-### TUI
-
-<table>
-<tr>
-<td><img src="docs/screenshots/tui-home.png" alt="Home — menu with content previews" width="460"/></td>
-<td><img src="docs/screenshots/tui-write.png" alt="Write — 7-step ISO wizard" width="460"/></td>
-</tr>
-</table>
 
 ### CLI
 
@@ -159,22 +149,23 @@ avvio test-boot ubuntu.iso --mode uefi --timeout 20
 avvio test-boot win11.iso --mode uefi --auto-boot-key --timeout 30
 ```
 
-### TUI
+### Web Config Generator
 
-The TUI provides guided wizards for every CLI command. All CLI parameters are accessible through the TUI.
+Generate TOML config files via a browser-based UI, then apply them with the CLI. No Go or Node runtime needed — the web UI is embedded in the Rust binary.
 
 ```sh
-cd tui && go build -o avvio-tui . && ./avvio-tui
+# Generate a template config
+avvio config init
+
+# Open the web config generator in your browser
+avvio config open
+
+# Apply a config (validate first with --dry-run)
+avvio apply avvio.toml --dry-run --verbose
+avvio apply avvio.toml
 ```
 
-| TUI Screen | CLI Equivalent | Parameters covered |
-|---|---|---|
-| Write ISO to USB | `avvio write` | iso, target, --scheme, --win11-bypass, --ms2023-bootloaders, --force, --image-size-gb, --format |
-| Download Windows ISO | `avvio download` | --edition, --lang, --arch, --output |
-| Multi-boot USB | `avvio multiboot plan` | --iso-dir, --scheme |
-| Verify ISO checksum | `avvio verify` | iso, --sha256 |
-| Drive safety check | `avvio safety` | device, --iso |
-| SHA-256 benchmark | `avvio benchmark` | --size-mb |
+The web UI auto-detects ISOs, enumerates USB devices, and generates TOML with the right options for your ISO type. Built with Svelte 5 + IBM Carbon design system.
 
 ## Architecture
 
@@ -193,10 +184,12 @@ avvio/
 │   │                           criterion benchmarks
 │   └── avvio-cli/              CLI: info, plan, devices, write, verify, download,
 │                               benchmark, multi-boot
-├── tui/                        Go Bubble Tea TUI wrapping the CLI via --json
-│                               89 tests (teatest + unit), Tokyo Night theme
+├── crates/avvio-cli/web/       Svelte 5 + IBM Carbon web config generator
+│                               58 Playwright tests, embedded via include_str!
 └── docs/
-    └── screenshots/            VHS terminal recordings (5 PNGs + tape sources)
+    ├── windows-11-support.md   Windows 11 technical reference
+    ├── simd-acceleration.md    SIMD backends and benchmarking guide
+    └── screenshots/            CLI screenshots (PNGs + VHS tape sources)
 ```
 
 ### Crate breakdown
@@ -206,7 +199,7 @@ avvio/
 | `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
 | `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main | 87 | CLI binary with 10 subcommands + real-ISO integration tests |
+| `avvio-cli` | main, web/ | 87 + 58 Playwright | CLI binary with 12 subcommands, embedded web config generator, real-ISO integration tests |
 
 ## ISO Compatibility
 
@@ -347,11 +340,11 @@ Two-tier approach:
 ## Testing
 
 ```sh
-# Rust -- all crates
+# Rust -- all crates (559 tests)
 cargo test --workspace
 
-# TUI -- unit tests + teatest integration (89 tests)
-cd tui && go test -v ./...
+# Web config generator -- Playwright (58 tests)
+cd crates/avvio-cli/web && npx playwright test
 
 # Criterion benchmarks
 cargo bench -p avvio-simd

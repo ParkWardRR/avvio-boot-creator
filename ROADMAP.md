@@ -1,12 +1,12 @@
 # Roadmap
 
-All core features are **complete**. 559 Rust tests + 89 TUI tests across all crates. Tested with real ISOs (Debian, Ubuntu, Linux Mint, Raspberry Pi OS, AlmaLinux, Proxmox, Windows 11, Windows Server 2025, Arc Loader) on KVM and Hyper-V.
+Core features are **complete** — 559 Rust tests across all crates, tested with 9 real ISOs on KVM and Hyper-V. The project is now focused on the web config generator, packaging, and community readiness.
 
 ---
 
-## ISO parser and partition planner -- Complete
+## Complete
 
-Parse ISOs, detect type, and compute partition plans.
+### ISO parser and partition planner
 
 - [x] ISO 9660 / El Torito parser (read TOC, extract files, detect hybrid vs file-copy)
 - [x] Partition plan generator (input: ISO type + target scheme -> output: partition table, filesystem types, sizes)
@@ -14,149 +14,124 @@ Parse ISOs, detect type, and compute partition plans.
 - [x] `avvio info <iso>` -- print ISO type, detected OS, recommended partition scheme
 - [x] `avvio plan <iso> --scheme gpt` -- print proposed partition layout without touching a disk
 
----
+### Disk I/O and formatting
 
-## Disk I/O and formatting -- Complete
+- [x] Linux: sysfs enumeration, `/dev/sdX` with `O_DIRECT | O_SYNC`, MBR/GPT raw sector writes, FAT32 (custom >32 GB), NTFS (`mkfs.ntfs`)
+- [x] macOS: IOKit / `diskutil` enumeration, `/dev/rdiskN` raw writes, MBR/GPT, FAT32 (custom)
+- [x] Progress reporting, cooperative Ctrl-C cancellation at phase boundaries
 
-Write to USB drives with platform-native disk access.
+### ISO writing and Win11 bypass
 
-### Linux
-- [x] Enumerate removable block devices via sysfs (`/sys/block/*/removable`)
-- [x] Open `/dev/sdX` with `O_DIRECT | O_SYNC`, wipe partition table
-- [x] Create MBR/GPT via raw sector writes (no `fdisk`/`parted` dependency)
-- [x] Format FAT32 (custom, supports >32 GB), NTFS (via `mkfs.ntfs`)
+- [x] Hybrid ISO write (sector-by-sector), file-copy write (extract to FAT32/NTFS), EFI boot setup
+- [x] Win11 bypass: appraiserres stub, LabConfig registry, BypassNRO, local account, BitLocker disable
+- [x] 2023 Secure Boot CA bootloader swap for build >= 26200
+- [x] WIM splitting: pure-Rust splitter at 4094 MiB (no wimlib dependency)
+- [x] md5sum.txt rehash after all bypass patches
 
-### macOS
-- [x] Enumerate removable disks via `IOKit` / `diskutil list -plist`
-- [x] Unmount and open `/dev/rdiskN` for raw writes
-- [x] Create MBR/GPT via raw sector writes
-- [x] Format FAT32 (custom), use `diskutil` for other filesystems
+### SIMD-accelerated verification
 
-### Shared
-- [x] Progress reporting: bytes written, estimated time, write speed
-- [x] Cooperative Ctrl-C cancellation at phase boundaries (no scrub on abort, clean exit)
+- [x] SHA-256: SHA-NI (x86_64), AVX-512, AVX2, NEON SHA2 (aarch64), scalar fallback
+- [x] Block copy: AVX-512 / AVX2 non-temporal stores (x86_64), NEON (aarch64)
+- [x] Runtime feature detection, `avvio verify`, `avvio benchmark`
 
----
+### ISO download
 
-## ISO writing and Win11 bypass -- Complete
-
-The core write path: put an ISO onto a formatted USB and make it bootable.
-
-- [x] **Hybrid ISO write**: sector-by-sector copy for Linux ISOs that support it
-- [x] **File-copy write**: extract ISO contents to FAT32/NTFS partition for Windows ISOs
-- [x] **EFI boot setup**: populate ESP with correct bootloader chain
-- [x] **Win11 bypass patches**:
-  - [x] `appraiserres.dll` -> `.bak` + 0-byte stub
-  - [x] LabConfig registry triple: BypassTPMCheck, BypassSecureBootCheck, BypassRAMCheck
-  - [x] BypassNRO via `reg add` in specialize pass (MS-account bypass)
-  - [x] Local account with empty-password technique
-  - [x] BitLocker disable (PreventDeviceEncryption + TCGSecurityActivationDisabled)
-  - [x] offlineServicing with SanPolicy=4
-  - [x] Dynamic `processorArchitecture` from EFI bootloader detection
-  - [x] 2023-CA bootloader swap for build >= 26200 (EFI_EX/Fonts_EX extraction)
-  - [x] md5sum.txt rehash after all bypass patches
-- [x] **WIM splitting**: split `install.wim` > 4 GB into `.swm` parts at 4094 MiB via pure-Rust splitter (solid `.esd` refused)
-
----
-
-## SIMD-accelerated verification -- Complete
-
-Fast ISO checksums using platform SIMD.
-
-- [x] SHA-256 with SHA-NI intrinsics (x86_64)
-- [x] SHA-256 with ARM SHA2 crypto extensions (aarch64)
-- [x] Scalar fallback, runtime feature detection
-- [x] `avvio verify <iso> --sha256 <hash>`
-- [x] Benchmark harness: criterion benches + `avvio benchmark` CLI command (NEON SHA2: 6.5x on Apple Silicon)
-- [x] Accelerated block copy: AVX2 non-temporal stores on x86_64, NEON on aarch64
-
----
-
-## ISO download -- Complete
-
-Download Windows ISOs directly, without a browser or the Microsoft media creation tool.
-
-- [x] Microsoft catalog API client (product edition list, language list, download link generation)
+- [x] Microsoft catalog API client (session handshake, SKU lookup, CDN download with resume)
 - [x] `avvio download --edition win11 --lang en-us --arch x64 --output ./`
 - [x] SHA-256 verification against Microsoft's published hashes
-- [x] Resume support for interrupted downloads
 
----
+### UEFI:NTFS dual-partition
 
-## TUI (Bubble Tea) -- Complete
+- [x] FAT32 ESP + NTFS data partition for Windows ISOs with >4 GB files
+- [x] Arch-aware UEFI:NTFS loader and NTFS driver
 
-- [x] Go Bubble Tea TUI wrapping the Rust CLI via `--json` output
-- [x] Device picker, ISO path input, progress bar, safety guards
-- [x] Tokyo Night color scheme, two-column layout, animated banner
-- [x] Full CLI parity (all parameters accessible through TUI wizards)
-- [x] 89 tests (teatest + unit)
+### Drive safety model
 
----
-
-## UEFI:NTFS dual-partition -- Complete
-
-For Windows ISOs with >4 GB files on GPT: a small FAT32 ESP with a UEFI:NTFS chainloader + a large NTFS data partition holding full Windows files unmodified.
-
-- [x] `LargeFileStrategy::UefiNtfs` in partition planner -- GPT: 260 MB FAT32 ESP + NTFS remainder
-- [x] ESP population with arch-aware UEFI:NTFS loader and NTFS driver
-- [x] `avvio plan --uefi-ntfs` shows dual-partition layout
-
----
-
-## Drive safety model -- Complete
-
-Comprehensive drive classification to prevent accidental writes to system or wrong drives.
-
-- [x] `RiskLevel` enum: `Safe`, `Caution`, `Dangerous` with warnings and blocked flag
-- [x] System disk detection (NVMe non-removable, model keywords, mount analysis)
-- [x] Size heuristics: warn on >200 GB non-removable, block ISO larger than device
+- [x] Risk levels (Safe / Caution / Dangerous), system disk detection, size heuristics
 - [x] `avvio safety` subcommand with `--json` output
-- [ ] Post-write verification: read back written sectors and SHA-256 compare (stretch goal)
+
+### Multi-boot support
+
+- [x] GPT: ESP + AVVIO_BOOT + AVVIO_DATA partitions
+- [x] Distro-aware GRUB entries (casper, dracut, img_loop, chainloader)
+- [x] ISO directory scanning, `avvio multiboot` subcommand
+
+### Secure Boot
+
+- [x] Single-ISO Windows: Microsoft-signed UEFI:NTFS (zero friction)
+- [x] Multi-boot GRUB: distro-signed shim + MokManager + RSA-2048 signing
+
+### VM image output
+
+- [x] Native: raw, VHD, VMDK (pure Rust)
+- [x] Conversion: QCOW2, VHDX (via `qemu-img` with fallback)
 
 ---
 
-## Multi-boot support -- Complete
+## In Progress
 
-Multiple ISOs on a single USB drive with a boot menu.
+### Web config generator — Svelte 5 + IBM Carbon
 
-- [x] GPT layout: ESP + AVVIO_BOOT + AVVIO_DATA partitions
-- [x] Distro-aware GRUB entries: Ubuntu/Pop/Mint (casper), Fedora (dracut), Arch (img_loop), generic (chainloader)
-- [x] ISO directory scanning and catalog with size and label
-- [x] `avvio multiboot` subcommand -- partition layout and GRUB config
-- [ ] `avvio multiboot init/add/list/remove` -- full drive management (needs write path)
-- [ ] Persistence support (stretch goal)
+Replace the Go Bubble Tea TUI with a pure-Rust architecture: TOML config files + a lightweight web UI for config creation.
 
----
-
-## Secure Boot -- Complete
-
-Two-tier approach: zero-friction for single-ISO Windows, one-time MOK enrollment for multi-boot GRUB.
-
-### Single-ISO Windows (UEFI:NTFS)
-- [x] Microsoft-signed [uefi-ntfs](https://github.com/pbatard/uefi-ntfs) EFI binaries (x64, ia32, aa64)
-- [x] Secure Boot just works, no enrollment needed
-
-### Multi-boot GRUB (shim + MOK)
-- [x] Distro-signed shim + MokManager
-- [x] RSA-2048 signing key pair, `sbsign` integration
-- [x] ESP layout: shim -> GRUB -> MokManager + avvio.cer
-- [x] First-boot MOK enrollment flow with per-architecture instructions
+- [x] Delete Go TUI, remove Go dependency entirely
+- [x] TOML config system: `avvio apply config.toml`, `avvio config init`
+- [x] `avvio config open` — serves embedded Svelte 5 / IBM Carbon web UI on localhost:7700
+- [x] Source picker with directory scanning and auto-detection
+- [x] ISO auto-detection banner (OS, boot type, size, recommendations)
+- [x] Target picker with USB device enumeration and destination presets
+- [x] Workflow options (Win11 bypass, 2023 CA toggles) conditioned on detected ISO
+- [x] Advanced options (image format, size, force mode) behind collapsible
+- [x] Live TOML preview with syntax highlighting
+- [x] Command preview with --dry-run and --verbose toggles
+- [x] Prominent Download TOML CTA button
+- [x] 58 Playwright tests passing
+- [ ] Port web config generator and TOML system to public repo (scrub + merge)
+- [ ] Update public repo README (remove Go TUI references, add web config docs)
+- [ ] Update public repo badges and architecture diagram
 
 ---
 
-## VM image output -- Complete
+## Next Up
 
-Create installer disk images for hypervisors.
+### Packaging and distribution
 
-### Native formats (pure Rust)
-- [x] Raw (.img), Fixed VHD (.vhd), Flat VMDK (.vmdk)
-- [x] `--format raw|vhd|vmdk|qcow2|vhdx` flag on `avvio write`
-- [x] Auto-detect format from file extension
+- [ ] GitHub Actions CI pipeline (build + test on Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64)
+- [ ] Release binaries — `cargo-dist` or cross-compiled tarballs for all 4 targets
+- [ ] Homebrew formula (`brew install avvio`)
+- [ ] AUR package
+- [ ] `.deb` / `.rpm` packages via `cargo-deb` / `cargo-generate-rpm`
+- [ ] Nix flake
 
-### Conversion formats (via `qemu-img`)
-- [x] QCOW2 (.qcow2), VHDX (.vhdx)
-- [x] Detect `qemu-img` at runtime; fallback to raw + conversion instructions
-- [ ] OVA (.ova) -- stretch goal
+### Post-write verification
+
+- [ ] Read back written sectors and SHA-256 compare against source
+- [ ] Verify boot sector and partition table integrity
+
+### Multi-boot drive management
+
+- [ ] `avvio multiboot init/add/list/remove` — full drive management with write path
+- [ ] Persistence support (casper-rw, overlay)
+
+### Web config generator polish
+
+- [ ] Dark mode toggle (Carbon supports dark theme)
+- [ ] Drag-and-drop ISO file selection
+- [ ] Progress display during `avvio apply` via WebSocket or SSE
+- [ ] Config file templates for common scenarios (Win11, Ubuntu, multi-boot)
+
+### GPU hashing
+
+- [ ] Metal SHA-256 for multi-buffer verification on macOS
+- [ ] CUDA SHA-256 for NVIDIA GPUs (sm_50+ / Maxwell+)
+- [ ] Benchmark integration for GPU backends
+
+### Stretch goals
+
+- [ ] OVA image output
+- [ ] Windows support (Windows as a host, not just target ISOs)
+- [ ] GUI (native or Tauri) alongside CLI + web config
+- [ ] Ventoy compatibility mode (read existing Ventoy drives)
 
 ---
 
@@ -166,3 +141,4 @@ Create installer disk images for hypervisors.
 - **Safety by default.** Refuse to write non-removable devices. Require `--force` for anything risky.
 - **SIMD as an optimization, not a requirement.** Scalar fallback for every SIMD path. Runtime detection, not compile-time flags.
 - **One binary, no runtime dependencies.** Static linking. No Python, no shell scripts, no external formatters for the common case.
+- **Config-driven workflow.** TOML config files as the bridge between the web UI and the CLI — human-readable, version-controllable, scriptable.
