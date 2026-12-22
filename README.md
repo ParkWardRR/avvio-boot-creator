@@ -1,10 +1,21 @@
+<div align="center">
+
 # Avvio
 
-Cross-platform bootable USB creator for Linux and macOS (x86_64 and ARM). One tool for single-ISO writes, multi-boot drives, and VM installer images.
+**Cross-platform bootable USB creator for Linux and macOS**
 
-<p align="center">
+[![License: Blue Oak 1.0.0](https://img.shields.io/badge/license-Blue%20Oak%201.0.0-4ba0f6)](LICENSE.md)
+[![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
+[![Go](https://img.shields.io/badge/go-1.22%2B-00ADD8?logo=go)](https://go.dev/)
+[![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
+[![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
+
+One tool for single-ISO writes, multi-boot drives, and VM installer images.  
+Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
+
 <img src="docs/screenshots/tour.gif" alt="Avvio TUI tour" width="760"/>
-</p>
+
+</div>
 
 ## Why Avvio?
 
@@ -226,6 +237,8 @@ Avvio uses hardware intrinsics for hashing and block copy:
 - **Block copy**: AVX2 non-temporal stores (`_mm256_stream_si256`) on x86_64, NEON `vld1q`/`vst1q` on aarch64. Bypasses CPU cache for large sequential writes.
 - **Runtime detection**: `is_x86_feature_detected!` / `is_aarch64_feature_detected!`. Scalar fallback always available.
 - **Performance**: NEON SHA2 achieves 2.7 GB/s vs 410 MB/s scalar (6.5x) on Apple Silicon. Run `avvio benchmark` to test your hardware.
+
+See **[docs/simd-acceleration.md](docs/simd-acceleration.md)** for the full technical reference covering all backends, intrinsics, and benchmarking methodology.
 
 ### Benchmark examples
 
