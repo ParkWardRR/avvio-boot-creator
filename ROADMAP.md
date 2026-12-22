@@ -96,8 +96,8 @@ Replace the Go Bubble Tea TUI with a pure-Rust architecture: TOML config files +
 
 ### Packaging and distribution
 
-- [ ] GitHub Actions CI pipeline (build + test on Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64)
-- [ ] Release binaries — `cargo-dist` or cross-compiled tarballs for all 4 targets
+- [ ] Local CI on self-hosted build server (Forgejo Actions or ad-hoc: build + test on Linux x86_64)
+- [ ] Release binaries — cross-compiled tarballs for all 4 targets
 - [ ] Homebrew formula (`brew install avvio`)
 - [ ] AUR package
 - [ ] `.deb` / `.rpm` packages via `cargo-deb` / `cargo-generate-rpm`
