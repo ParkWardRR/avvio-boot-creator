@@ -1,0 +1,22 @@
+[package]
+name = "avvio-simd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SIMD-accelerated hashing and block copy (AVX-512 / AVX2 / SHA-NI / NEON / Metal / CUDA) with scalar fallback"
+
+[features]
+default = []
+metal = ["dep:metal"]
+cuda = ["dep:cust"]
+
+[dependencies]
+metal = { version = "0.30", optional = true }
+cust = { version = "0.3", optional = true }
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "sha256_bench"
+harness = false

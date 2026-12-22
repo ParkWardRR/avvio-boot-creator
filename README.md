@@ -1,0 +1,330 @@
+# Avvio
+
+Cross-platform bootable USB creator for Linux and macOS (x86_64 and ARM). One tool for single-ISO writes, multi-boot drives, and VM installer images.
+
+<p align="center">
+<img src="docs/screenshots/tour.gif" alt="Avvio TUI tour" width="760"/>
+</p>
+
+## Why Avvio?
+
+Rufus is the gold standard for bootable USB creation, but it's Windows-only. Ventoy pioneered multi-boot, but doesn't do single-ISO writes or VM images. Etcher is cross-platform but limited.
+
+Avvio brings all three models to Linux and macOS:
+- **Single-ISO write** with full Windows support (Win11 bypass, WIM splitting, UEFI:NTFS)
+- **Multi-boot USB** with GRUB loopback boot and distro-aware menu entries
+- **VM image output** (VHD, VMDK, QCOW2, VHDX) for Hyper-V, VMware, Proxmox, and more
+- **Windows ISO download** natively on Linux and macOS
+- **SIMD-accelerated SHA-256** verification (6.5x speedup on Apple Silicon)
+
+## Feature Comparison
+
+| Feature | Rufus | Ventoy | Etcher | Avvio |
+|---|---|---|---|---|
+| **Platform** | Windows only | Linux, Windows | Linux, macOS, Windows | Linux, macOS (x86_64 + ARM) |
+| **Single ISO write** | Yes | -- | Yes | Yes |
+| **Multi-boot** | -- | Yes (drop ISOs) | -- | Yes (GRUB + ISO scan) |
+| **VM image output** | VHD only | -- | -- | VHD, VMDK, QCOW2, VHDX, raw |
+| **ISO download** | Via Fido (PowerShell) | -- | -- | Native HTTP (session, SKU lookup, resume) |
+| **Checksum verification** | SHA-256 (CryptoAPI) | md5sum only | -- | SHA-256 (SHA-NI, AVX2, AVX-512, NEON SHA2) |
+| | | | | |
+| **MBR** | Yes | Yes | Yes | Yes |
+| **GPT** | Yes | Yes | Yes | Yes |
+| **FAT32 (>32 GB)** | Yes | -- | -- | Yes (custom formatter) |
+| **NTFS** | Yes | Yes | -- | Yes (via `mkfs.ntfs`) |
+| **WIM splitting** | wimlib at 4094 MiB | -- | -- | Pure-Rust splitter at 4094 MiB |
+| | | | | |
+| **UEFI Secure Boot** | Microsoft-signed UEFI:NTFS | shim + MOK | -- | Both (UEFI:NTFS + shim+MOK) |
+| **Legacy BIOS** | Yes | Yes | Yes | Yes |
+| **Win11 bypass** | 4 mechanisms | -- | -- | LabConfig, appraiserres, BypassNRO, local account, BitLocker disable |
+| **2023 Secure Boot CA** | Auto | -- | -- | `--ms2023-bootloaders` flag |
+| | | | | |
+| **SIMD hashing** | -- | -- | -- | SHA-NI, AVX2, AVX-512, NEON SHA2 (6.5x) |
+| **Drive safety model** | Basic removable check | -- | Yes | Risk levels (Safe/Caution/Dangerous) + `--force` |
+| **Ctrl-C safe** | Cooperative cancel | -- | -- | Cooperative signal at every phase boundary |
+| | | | | |
+| **GUI** | Yes | Yes (web) | Yes (Electron) | -- |
+| **CLI** | `rufus -i` | Yes | -- | 10 subcommands, `--json` for scripting |
+| **TUI** | -- | -- | -- | Yes (Bubble Tea, full CLI parity) |
+
+Rufus is Windows-only with the richest GUI. Ventoy pioneered multi-boot but doesn't do single-ISO writes or VM images. Etcher is the simplest cross-platform option but lacks Windows support features. Avvio brings all these capabilities to Linux and macOS in a single binary.
+
+## Screenshots
+
+The TUI uses a **Tokyo Night** color scheme with a two-column sidebar + content layout, animated pixel-font banner, spring-physics caret, and neon gradient progress bar. Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) + [Lip Gloss](https://github.com/charmbracelet/lipgloss) + [Harmonica](https://github.com/charmbracelet/harmonica).
+
+### TUI
+
+<table>
+<tr>
+<td><img src="docs/screenshots/tui-home.png" alt="Home — menu with content previews" width="460"/></td>
+<td><img src="docs/screenshots/tui-write.png" alt="Write — 7-step ISO wizard" width="460"/></td>
+</tr>
+</table>
+
+### CLI
+
+**`avvio info`** -- ISO analysis (Alpine Linux 3.21.3)
+
+![avvio info](docs/screenshots/cli-info.png)
+
+**`avvio plan`** -- Partition layout
+
+![avvio plan](docs/screenshots/cli-plan.png)
+
+**`avvio verify`** -- SHA-256 checksum (NEON SHA2 backend on Apple Silicon)
+
+![avvio verify](docs/screenshots/cli-verify.png)
+
+## Usage
+
+### CLI
+
+```sh
+# Build
+cargo build --release
+
+# Inspect an ISO
+avvio info win11.iso
+avvio info alpine.iso --json
+
+# Plan partition layout
+avvio plan win11.iso --scheme gpt --drive-size-gb 32
+
+# List USB devices
+avvio devices
+avvio devices --json
+
+# Write to USB (requires root)
+sudo avvio write win11.iso /dev/sdX --scheme gpt --win11-bypass
+
+# Write with 2023 Secure Boot CA bootloaders
+sudo avvio write win11.iso /dev/sdX --scheme gpt --ms2023-bootloaders
+
+# Force write to non-removable device (bypasses safety checks)
+sudo avvio write win11.iso /dev/sda --scheme gpt --force
+
+# Write to raw image file (no root needed)
+avvio write win11.iso output.img --scheme gpt --image-size-gb 16
+
+# VM images -- Hyper-V, VMware, Proxmox
+avvio write win11.iso win11.vhd --format vhd --image-size-gb 16
+avvio write win11.iso win11.vmdk --format vmdk --image-size-gb 16
+avvio write ubuntu.iso ubuntu.qcow2 --format qcow2 --image-size-gb 16
+avvio write win11.iso win11.vhdx --format vhdx --image-size-gb 16
+
+# Verify ISO checksum
+avvio verify alpine.iso --sha256 e5a5b9f57e9c258b...
+
+# Download a Windows ISO
+avvio download --edition win11 --lang English --arch x64 --output ./
+avvio download --list-editions
+avvio download --list-languages --edition win11 --arch x64
+
+# SIMD performance benchmark
+avvio benchmark --size-mb 100
+
+# Drive safety assessment
+avvio safety /dev/sdb --iso win11.iso
+avvio safety /dev/sdb --json
+
+# Multi-boot USB planning
+avvio multiboot plan --iso-dir ./isos --scheme gpt
+avvio multiboot config --iso-dir ./isos --output grub.cfg
+avvio multiboot setup --boot-dir /mnt/usb --iso-dir ./isos
+
+# Boot-test an ISO in QEMU/KVM (headless)
+avvio test-boot ubuntu.iso --mode uefi --timeout 20
+avvio test-boot win11.iso --mode uefi --auto-boot-key --timeout 30
+```
+
+### TUI
+
+The TUI provides guided wizards for every CLI command. All CLI parameters are accessible through the TUI.
+
+```sh
+cd tui && go build -o avvio-tui . && ./avvio-tui
+```
+
+| TUI Screen | CLI Equivalent | Parameters covered |
+|---|---|---|
+| Write ISO to USB | `avvio write` | iso, target, --scheme, --win11-bypass, --ms2023-bootloaders, --force, --image-size-gb, --format |
+| Download Windows ISO | `avvio download` | --edition, --lang, --arch, --output |
+| Multi-boot USB | `avvio multiboot plan` | --iso-dir, --scheme |
+| Verify ISO checksum | `avvio verify` | iso, --sha256 |
+| Drive safety check | `avvio safety` | device, --iso |
+| SHA-256 benchmark | `avvio benchmark` | --size-mb |
+
+## Architecture
+
+```
+avvio/
+├── crates/
+│   ├── avvio-core/             ISO 9660 parser, partition planner, MBR/GPT/FAT32,
+│   │                           WIM splitter, extraction, Win11 bypass, md5sum,
+│   │                           Microsoft download API client, UEFI:NTFS layout,
+│   │                           multi-boot config, Secure Boot (shim+MOK),
+│   │                           VHD/VMDK image writers
+│   ├── avvio-platform/         Device enumeration (sysfs/diskutil), raw disk I/O,
+│   │                           NTFS formatting, drive safety model
+│   ├── avvio-simd/             SHA-256 (SHA-NI, NEON SHA2, AVX2, scalar),
+│   │                           SIMD block copy (non-temporal stores),
+│   │                           criterion benchmarks
+│   └── avvio-cli/              CLI: info, plan, devices, write, verify, download,
+│                               benchmark, multi-boot
+├── tui/                        Go Bubble Tea TUI wrapping the CLI via --json
+│                               89 tests (teatest + unit), Tokyo Night theme
+└── docs/
+    └── screenshots/            VHS terminal recordings (5 PNGs + tape sources)
+```
+
+### Crate breakdown
+
+| Crate | Modules | Tests | Description |
+|---|---|---|---|
+| `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
+| `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
+| `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
+| `avvio-cli` | main | 87 | CLI binary with 10 subcommands + real-ISO integration tests |
+
+## ISO Compatibility
+
+Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio plan`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
+
+| ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
+|---|---|---|---|---|---|---|---|
+| Debian 13.8.0 netinst | 758 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Ubuntu 26.04.1 LTS | 6.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
+| Linux Mint 27 Cinnamon | 3.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
+| Raspberry Pi OS x86 | 2.6 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| AlmaLinux 10.3 KDE | 2.5 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Proxmox VE 9.3 | 1.7 GB | Linux (Proxmox) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB + installer) | no serial |
+| Windows 11 (26300) | 7.8 GB | Windows 11 | no | BIOS+UEFI | NTFS + UEFI:NTFS | PASS (auto-boot-key) | no serial |
+| Windows Server 2025 | 7.6 GB | Windows Server | no | BIOS+UEFI | NTFS + UEFI:NTFS | PASS (auto-boot-key) | no serial |
+| Arc Loader 5.0.15 | 3.7 GB | Xpenology (raw img) | n/a | MBR | n/a (raw disk) | PASS (GRUB + kernel) | PASS (GRUB + kernel) |
+
+**Notes:**
+- "no serial" in BIOS column means the boot loader doesn't redirect output to serial console -- the ISO boots fine on real hardware, but headless detection can't see it.
+- Windows ISOs with >4 GB `install.wim` automatically get NTFS + UEFI:NTFS dual-partition layout.
+- `--auto-boot-key` injects PS/2 scancodes via QEMU monitor to bypass the Windows "Press any key" prompt in headless mode.
+- Arc Loader is a raw disk image (not an ISO) -- `avvio test-boot` handles both formats.
+
+## Platform Support
+
+| Platform | Arch | Disk access | Format | SHA-256 backend | Block copy |
+|---|---|---|---|---|---|
+| Linux | x86_64 | `/dev/sdX` via `O_SYNC` | Custom FAT32, `mkfs.ntfs` | SHA-NI or AVX2 | AVX2 non-temporal |
+| Linux | aarch64 | Same | Same | NEON SHA2 | NEON `vld1q`/`vst1q` |
+| macOS | x86_64 | `/dev/rdiskN` via raw device | Custom FAT32 | SHA-NI or AVX2 | AVX2 non-temporal |
+| macOS | aarch64 | Same | Same | NEON SHA2 (6.5x vs scalar) | NEON `vld1q`/`vst1q` |
+
+## SIMD Acceleration
+
+Avvio uses hardware intrinsics for hashing and block copy:
+
+- **SHA-256**: SHA-NI on x86_64, ARM SHA2 crypto extensions on aarch64, scalar fallback. Used for ISO verification and download integrity.
+- **Block copy**: AVX2 non-temporal stores (`_mm256_stream_si256`) on x86_64, NEON `vld1q`/`vst1q` on aarch64. Bypasses CPU cache for large sequential writes.
+- **Runtime detection**: `is_x86_feature_detected!` / `is_aarch64_feature_detected!`. Scalar fallback always available.
+- **Performance**: NEON SHA2 achieves 2.7 GB/s vs 410 MB/s scalar (6.5x) on Apple Silicon. Run `avvio benchmark` to test your hardware.
+
+### Benchmark examples
+
+<details>
+<summary>x86_64 -- Intel i5-8500T (Coffee Lake, no SHA-NI)</summary>
+
+```
+avvio hardware acceleration benchmark
+=====================================
+  arch:         x86_64
+  data size:    256 MB
+  hash backend: scalar (auto-detected best)
+  copy backend: AVX2 non-temporal (auto-detected best)
+
+CPU features
+────────────
+  + SSE4.1    + SSE4.2    + AVX2    + AES-NI    + BMI2
+  - AVX-512F  - SHA-NI
+
+SHA-256 hashing
+───────────────
+  scalar         1307 ms      196 MB/s   1.00x <-- active
+  AVX2           1507 ms      170 MB/s   0.87x
+
+Block copy
+──────────
+  memcpy                        17 ms   15514 MB/s   1.00x
+  AVX2 non-temporal             19 ms   13184 MB/s   0.85x <-- active
+```
+
+</details>
+
+<details>
+<summary>aarch64 -- Apple M-series (ARM SHA2 crypto extensions)</summary>
+
+```
+avvio hardware acceleration benchmark
+=====================================
+  arch:         aarch64
+  data size:    256 MB
+  hash backend: NEON SHA2 (auto-detected best)
+  copy backend: NEON (auto-detected best)
+
+CPU features
+────────────
+  + NEON    + SHA2    + AES    + CRC32
+
+SHA-256 hashing
+───────────────
+  scalar          620 ms      413 MB/s   1.00x
+  NEON SHA2        95 ms     2695 MB/s   6.53x <-- active
+
+Block copy
+──────────
+  memcpy                        12 ms   21333 MB/s   1.00x
+  NEON                          14 ms   18286 MB/s   0.86x <-- active
+```
+
+</details>
+
+## VM Image Output
+
+Create installer disk images for any hypervisor -- not just USB drives.
+
+| Hypervisor | Format | Method | Notes |
+|---|---|---|---|
+| Hyper-V (Gen 1) | .vhd | Native | Fixed VHD, raw + 512-byte footer |
+| Hyper-V (Gen 2) | .vhdx | qemu-img | Complex format |
+| VMware ESXi/Workstation/Fusion | .vmdk | Native | monolithicFlat descriptor + raw |
+| Proxmox / QEMU / KVM | .qcow2 | qemu-img | Also accepts raw directly |
+| UTM (macOS) | .qcow2 | qemu-img | Apple Silicon Macs |
+| VirtualBox | .vhd / .vmdk | Native | Accepts both |
+
+VHD and VMDK are written natively in pure Rust (no external tools). QCOW2 and VHDX shell out to `qemu-img` when available; if not, avvio writes a raw image and prints the conversion command.
+
+## Secure Boot
+
+Two-tier approach:
+
+- **Single-ISO Windows** (UEFI:NTFS path): ships Microsoft-signed [uefi-ntfs](https://github.com/pbatard/uefi-ntfs) EFI binaries. Secure Boot just works, zero user interaction.
+- **Multi-boot GRUB**: ships a distro-signed shim (Microsoft third-party UEFI CA) + MokManager. First boot prompts the user to enroll avvio's signing certificate (one-time per machine).
+
+## Testing
+
+```sh
+# Rust -- all crates
+cargo test --workspace
+
+# TUI -- unit tests + teatest integration (89 tests)
+cd tui && go test -v ./...
+
+# Criterion benchmarks
+cargo bench -p avvio-simd
+```
+
+Requires root/sudo for raw disk access. On macOS, the binary needs the `com.apple.security.device.usb` entitlement for release builds. NTFS formatting requires `mkfs.ntfs` (from ntfs-3g/ntfsprogs).
+
+Ctrl-C during a write operation is safe -- avvio catches the signal and exits cleanly. A second Ctrl-C force-quits immediately.
+
+## License
+
+[Blue Oak Model License 1.0.0](LICENSE.md)
