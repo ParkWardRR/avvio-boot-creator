@@ -22,7 +22,11 @@
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
 Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
 
+![CLI — avvio info, plan, verify](docs/screenshots/hero-cli-screenshot.png)
+
 [CLI Demo — animated terminal simulation](docs/hero-cli.html "width=760 height=480")
+
+![Web Config Generator](docs/screenshots/hero-web-screenshot.png)
 
 [Web Config Generator — interactive preview](docs/hero-web.html "width=760 height=560")
 
@@ -72,6 +76,18 @@ Avvio brings all three models to Linux and macOS:
 Rufus is Windows-only with the richest GUI. Ventoy pioneered multi-boot but doesn't do single-ISO writes or VM images. Etcher is the simplest cross-platform option but lacks Windows support features. Avvio brings all these capabilities to Linux and macOS in a single binary.
 
 ## Screenshots
+
+### Web Config Generator
+
+Generate TOML config files via a browser-based UI built with Svelte 5 + IBM Carbon design system.
+
+**Default view** -- two-column layout with live TOML preview and CLI command output
+
+![Web config generator](docs/screenshots/web-config-default.png)
+
+**Download sources** -- one-click ISO source selection for Windows (auto-download via Microsoft API) and Linux distros
+
+![Download sources panel](docs/screenshots/web-config-sources.png)
 
 ### CLI
 
