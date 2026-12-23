@@ -14,7 +14,7 @@
     if (src.edition) {
       onSourceChange(`# Download with: avvio download --edition ${src.edition} --lang ${src.lang} --arch ${src.arch}`);
     } else if (src.os === 'rpi') {
-      onSourceChange(`# RPi OS: ${src.label} — download from: ${src.url}`, src);
+      onSourceChange(`# ${src.label} — ${src.url}`, src);
     } else {
       onSourceChange(`# Download from: ${src.url}`);
     }

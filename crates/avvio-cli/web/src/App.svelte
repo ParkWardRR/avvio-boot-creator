@@ -21,6 +21,8 @@
     if (!path) {
       config.isoInfo = null;
       config.workflow = 'auto';
+      config.rpiConfig = { ...config.rpiConfig, enabled: false };
+      config.options = { ...config.options, scheme: 'gpt' };
       return;
     }
 
@@ -32,8 +34,8 @@
       return;
     }
 
-    if (path.startsWith('# RPi OS:')) {
-      const src = DOWNLOAD_SOURCES.find(s => s.os === 'rpi' && path.includes(s.label));
+    if (path.startsWith('#') && path.includes('raspberrypi.com')) {
+      const src = DOWNLOAD_SOURCES.find(s => s.os === 'rpi' && path.includes(s.url));
       if (src) {
         config.isoInfo = null;
         config.workflow = 'rpi';
@@ -41,6 +43,12 @@
         config.options = { ...config.options, scheme: 'mbr' };
         return;
       }
+    }
+
+    if (config.workflow === 'rpi') {
+      config.workflow = 'auto';
+      config.rpiConfig = { ...config.rpiConfig, enabled: false };
+      config.options = { ...config.options, scheme: 'gpt' };
     }
 
     const info = await fetchIsoInfo(path);
@@ -106,6 +114,9 @@
     grid-template-columns: 1fr 1fr;
     gap: var(--spacing-06);
     margin-top: var(--spacing-06);
+  }
+  .form-col, .output-col {
+    min-width: 0;
   }
 
   @media (max-width: 56rem) {

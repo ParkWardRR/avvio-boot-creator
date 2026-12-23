@@ -156,7 +156,8 @@
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     line-height: 1.6;
-    white-space: pre;
+    white-space: pre-wrap;
+    word-break: break-all;
   }
   .toml-preview :global(.hl-heading) { color: #be95ff; }
   .toml-preview :global(.hl-key) { color: #78a9ff; }
@@ -206,6 +207,7 @@
   .flag-toggles {
     display: flex;
     gap: var(--spacing-04);
+    flex-shrink: 0;
   }
   .checkbox-label {
     display: flex;
