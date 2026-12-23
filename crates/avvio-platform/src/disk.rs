@@ -39,7 +39,11 @@ impl DiskWriter {
     }
 
     pub fn reread_partition_table(&self) -> io::Result<()> {
-        platform::reread_partition_table(&self.file)
+        if self.device.path.starts_with("/dev/") {
+            platform::reread_partition_table(&self.file)
+        } else {
+            Ok(())
+        }
     }
 }
 

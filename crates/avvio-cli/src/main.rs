@@ -1,8 +1,11 @@
 use avvio_core::{
-    Arch, BootType, DownloadSession, EfiArch, OsDetect, PartitionScheme, Win11BypassOptions,
-    WriteMode, apply_bypass_to_extracted_files, dd_write_cancellable, download_iso,
-    extract_iso_files, find_edition, generate_grub_config_loopback, minimum_drive_size, parse_iso,
-    plan_multiboot, plan_partitions, scan_iso_directory, setup_boot_partition, split_wim,
+    Arch, BootType, DownloadSession, EfiArch, OsDetect, PartitionScheme, RpiBootConfig,
+    UnattendConfig, UnattendFormat, Win11BypassOptions, WriteMode,
+    apply_bypass_to_extracted_files, dd_write_cancellable, decompress_xz,
+    detect_unattend_format, download_iso, extract_iso_files, find_distro, find_edition,
+    generate_boot_config, generate_grub_config_loopback, generate_unattend, is_rpi_image,
+    list_distros, minimum_drive_size, parse_iso, plan_multiboot, plan_partitions,
+    resolve_download, scan_iso_directory, setup_boot_partition, split_wim,
     swap_ms2023_bootloaders, total_iso_size, EDITIONS,
 };
 use avvio_platform::{assess_drive, format_risk_report, list_removable_devices, open_disk, open_file_as_disk};
@@ -20,6 +23,8 @@ struct AvvioConfig {
     target: TargetConfig,
     #[serde(default)]
     options: OptionsConfig,
+    #[serde(default)]
+    rpi: Option<RpiBootConfig>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -159,6 +164,9 @@ enum Commands {
         /// Output format: raw, vhd, vmdk, qcow2, vhdx (auto-detected from extension if omitted)
         #[arg(long)]
         format: Option<String>,
+        /// Path to unattended install config (TOML with [unattend] section)
+        #[arg(long)]
+        unattend: Option<PathBuf>,
     },
     /// Verify an ISO's SHA-256 checksum
     Verify {
@@ -177,9 +185,9 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Download a Windows ISO from Microsoft
+    /// Download a Windows or Linux ISO
     Download {
-        /// Windows edition (win11, win10)
+        /// Windows edition (win11, win10) — ignored when --distro is set
         #[arg(long, default_value = "win11")]
         edition: String,
         /// Language (e.g., English, French, German)
@@ -197,6 +205,15 @@ enum Commands {
         /// List available editions and exit
         #[arg(long)]
         list_editions: bool,
+        /// Linux distribution to download (ubuntu, debian, fedora, arch, alpine, mint, raspios)
+        #[arg(long)]
+        distro: Option<String>,
+        /// Specific version for --distro (e.g., "24.04.2", "12.9")
+        #[arg(long)]
+        version: Option<String>,
+        /// List available Linux distros and exit
+        #[arg(long)]
+        list_distros: bool,
     },
     /// Manage a multi-boot USB drive (Ventoy-style)
     Multiboot {
@@ -319,7 +336,8 @@ fn main() {
             force,
             image_size_gb,
             format,
-        } => cmd_write(&iso, &target, &scheme, win11_bypass, ms2023_bootloaders, force, image_size_gb, format.as_deref()),
+            unattend,
+        } => cmd_write(&iso, &target, &scheme, win11_bypass, ms2023_bootloaders, force, image_size_gb, format.as_deref(), unattend.as_deref()),
         Commands::Verify { iso, sha256 } => cmd_verify(&iso, &sha256),
         Commands::Benchmark { size_mb, json } => cmd_benchmark(size_mb, json),
         Commands::Download {
@@ -329,7 +347,10 @@ fn main() {
             output,
             list_languages,
             list_editions,
-        } => cmd_download(&edition, &lang, &arch, &output, list_languages, list_editions),
+            distro,
+            version,
+            list_distros: list_distros_flag,
+        } => cmd_download(&edition, &lang, &arch, &output, list_languages, list_editions, distro.as_deref(), version.as_deref(), list_distros_flag),
         Commands::Mcp => cmd_mcp(),
         Commands::Multiboot { action } => cmd_multiboot(action),
         Commands::Safety { device, iso, json } => cmd_safety(&device, iso.as_deref(), json),
@@ -560,6 +581,12 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         std::process::exit(1);
     }
 
+    // ── RPi image path ───────────────────────────────────────
+    if is_rpi_image(&iso_path) {
+        cmd_apply_rpi(&iso_path, &target_path, &cfg, dry_run, verbose);
+        return;
+    }
+
     let info = match parse_iso(&iso_path) {
         Ok(i) => i,
         Err(e) => {
@@ -697,7 +724,234 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         cfg.options.force,
         cfg.target.size_gb,
         cfg.target.format.as_deref(),
+        None,
     );
+}
+
+fn cmd_apply_rpi(
+    img_path: &Path,
+    target_path: &Path,
+    cfg: &AvvioConfig,
+    dry_run: bool,
+    verbose: bool,
+) {
+    let file_size = std::fs::metadata(img_path).map(|m| m.len()).unwrap_or(0);
+
+    println!("  source:     {} (RPi OS image)", img_path.display());
+    println!("  size:       {:.1} MB (compressed)", file_size as f64 / (1024.0 * 1024.0));
+    println!("  target:     {}", target_path.display());
+    println!("  mode:       dd-write (decompress + raw write)");
+
+    if let Some(ref rpi) = cfg.rpi {
+        println!();
+        println!("  RPi config:");
+        println!("    hostname:  {}", rpi.hostname);
+        println!("    username:  {}", rpi.username);
+        if rpi.ssh_enabled { println!("    SSH:       enabled ({})", rpi.ssh_auth); }
+        if rpi.wifi_ssid.is_some() { println!("    WiFi:      {}", rpi.wifi_ssid.as_deref().unwrap_or("n/a")); }
+        println!("    timezone:  {}", rpi.timezone);
+
+        if verbose {
+            let files = generate_boot_config(rpi);
+            println!();
+            println!("  Boot config files ({}):", files.len());
+            for (name, _) in &files {
+                println!("    {name}");
+            }
+        }
+    }
+
+    println!();
+
+    if dry_run {
+        println!("  ✓ dry run complete — config is valid");
+        return;
+    }
+
+    eprintln!("  ⚠ THIS WILL ERASE ALL DATA ON {}", target_path.display());
+    eprint!("  Continue? [y/N] ");
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line).ok();
+    if !line.trim().eq_ignore_ascii_case("y") {
+        println!("  Cancelled.");
+        return;
+    }
+
+    println!();
+    println!("Decompressing and writing RPi OS image...");
+
+    let source = match std::fs::File::open(img_path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error opening source: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let is_block_device = target_path.starts_with("/dev/");
+    let mut target: Box<dyn std::io::Write> = if is_block_device {
+        let devices = list_removable_devices().unwrap_or_default();
+        let target_str = target_path.to_string_lossy();
+        let dev = devices.iter().find(|d| d.path == target_str.as_ref());
+        match dev {
+            Some(d) => match open_disk(d, cfg.options.force) {
+                Ok(dw) => Box::new(dw),
+                Err(e) => {
+                    eprintln!("error opening device: {e}");
+                    std::process::exit(1);
+                }
+            },
+            None if cfg.options.force => {
+                match std::fs::OpenOptions::new().write(true).open(target_path) {
+                    Ok(f) => Box::new(f),
+                    Err(e) => {
+                        eprintln!("error opening device: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            },
+            None => {
+                eprintln!("error: {} not found in removable devices list", target_path.display());
+                std::process::exit(1);
+            }
+        }
+    } else {
+        match std::fs::File::create(target_path) {
+            Ok(f) => Box::new(f),
+            Err(e) => {
+                eprintln!("error creating target: {e}");
+                std::process::exit(1);
+            }
+        }
+    };
+
+    let reader = std::io::BufReader::new(source);
+    match decompress_xz(reader, &mut target, |bytes_out| {
+        eprint!("\r  {:.1} MB written", bytes_out as f64 / (1024.0 * 1024.0));
+    }) {
+        Ok(written) => {
+            eprintln!();
+            println!("Written {:.1} MB (decompressed).", written as f64 / (1024.0 * 1024.0));
+        }
+        Err(e) => {
+            eprintln!("\nerror: {e}");
+            std::process::exit(1);
+        }
+    }
+
+    // ── Inject first-boot config ─────────────────────────────
+    if let Some(ref rpi) = cfg.rpi {
+        let files = generate_boot_config(rpi);
+        if !files.is_empty() {
+            println!("Injecting RPi first-boot config ({} files)...", files.len());
+            for (name, _contents) in &files {
+                println!("  {name}");
+            }
+            // Note: actual file injection requires mounting the boot partition.
+            // On Linux, this can be done via losetup + mount.
+            // For now, write the config files alongside the image for manual placement.
+            let config_dir = target_path.parent().unwrap_or(Path::new(".")).join("rpi-boot-config");
+            if std::fs::create_dir_all(&config_dir).is_ok() {
+                for (name, contents) in &files {
+                    let _ = std::fs::write(config_dir.join(name), contents);
+                }
+                println!("Config files written to: {}", config_dir.display());
+                #[cfg(target_os = "linux")]
+                {
+                    inject_rpi_boot_config(target_path, &files);
+                }
+            }
+        }
+    }
+
+    println!("Done.");
+}
+
+#[cfg(target_os = "linux")]
+fn inject_rpi_boot_config(target: &Path, files: &[(String, String)]) {
+    use std::process::Command;
+
+    // Find the first FAT32 partition (boot partition) using fdisk
+    let output = Command::new("fdisk")
+        .args(["-l", "-o", "Start,Type"])
+        .arg(target)
+        .output();
+    let start_sector = match output {
+        Ok(ref out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            text.lines()
+                .find(|l| l.contains("FAT") || l.contains("W95") || l.contains("EFI"))
+                .and_then(|l| l.split_whitespace().next())
+                .and_then(|s| s.parse::<u64>().ok())
+        }
+        _ => None,
+    };
+
+    let Some(start) = start_sector else {
+        eprintln!("  Could not detect boot partition — config files saved alongside image");
+        return;
+    };
+
+    let offset = start * 512;
+    let lo_output = Command::new("losetup")
+        .args(["--find", "--show", "--offset", &offset.to_string()])
+        .arg(target)
+        .output();
+    let loop_dev = match lo_output {
+        Ok(ref out) if out.status.success() => {
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+        _ => {
+            eprintln!("  Could not set up loop device — config files saved alongside image");
+            return;
+        }
+    };
+
+    let mount_dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(_) => {
+            let _ = Command::new("losetup").args(["--detach", &loop_dev]).status();
+            return;
+        }
+    };
+
+    let mount_ok = Command::new("mount")
+        .args(["-t", "vfat"])
+        .arg(&loop_dev)
+        .arg(mount_dir.path())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    if mount_ok {
+        for (name, contents) in files {
+            let path = mount_dir.path().join(name);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&path, contents);
+        }
+
+        // Append firstrun directive to cmdline.txt if firstrun.sh was generated
+        if files.iter().any(|(name, _)| name == "firstrun.sh") {
+            let cmdline_path = mount_dir.path().join("cmdline.txt");
+            if cmdline_path.exists() {
+                if let Ok(mut cmdline) = std::fs::read_to_string(&cmdline_path) {
+                    if !cmdline.contains("firstrun.sh") {
+                        cmdline = cmdline.trim_end().to_string();
+                        cmdline.push_str(" systemd.run=/boot/firmware/firstrun.sh systemd.run_success_action=reboot systemd.unit=kernel-command-line.target");
+                        let _ = std::fs::write(&cmdline_path, cmdline);
+                    }
+                }
+            }
+        }
+
+        println!("  Boot config injected into boot partition.");
+        let _ = Command::new("umount").arg(mount_dir.path()).status();
+    }
+
+    let _ = Command::new("losetup").args(["--detach", &loop_dev]).status();
 }
 
 fn cmd_devices(json: bool) {
@@ -853,9 +1107,43 @@ fn cmd_write(
     force: bool,
     image_size_gb: Option<u64>,
     format_str: Option<&str>,
+    unattend_path: Option<&Path>,
 ) {
     use avvio_core::{ImageFormat, detect_format, finalize_vhd, finalize_vmdk,
                       convert_raw_to_format, format_needs_qemu_img, has_qemu_img};
+
+    // RPi .img.xz files bypass the ISO pipeline entirely
+    if is_rpi_image(iso_path) {
+        println!("Detected RPi OS image — using dd-write with XZ decompression");
+        let source = match std::fs::File::open(iso_path) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("error opening source: {e}");
+                std::process::exit(1);
+            }
+        };
+        let mut target_file = match std::fs::File::create(target) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("error creating target: {e}");
+                std::process::exit(1);
+            }
+        };
+        let reader = std::io::BufReader::new(source);
+        match decompress_xz(reader, &mut target_file, |bytes_out| {
+            eprint!("\r  {:.1} MB written", bytes_out as f64 / (1024.0 * 1024.0));
+        }) {
+            Ok(written) => {
+                eprintln!();
+                println!("Written {:.1} MB.", written as f64 / (1024.0 * 1024.0));
+            }
+            Err(e) => {
+                eprintln!("\nerror: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     let image_format = match format_str {
         Some(f) => match f.to_ascii_lowercase().as_str() {
@@ -1169,6 +1457,39 @@ fn cmd_write(
                     }
                 }
             }
+
+            // ── Unattended install injection ─────────────────────
+            if let Some(upath) = unattend_path {
+                let raw = std::fs::read_to_string(upath).unwrap_or_else(|e| {
+                    eprintln!("error reading unattend config: {e}");
+                    std::process::exit(1);
+                });
+                let ucfg: UnattendConfig = toml::from_str(&raw).unwrap_or_else(|e| {
+                    eprintln!("error parsing unattend config: {e}");
+                    std::process::exit(1);
+                });
+                let os_name = match &info.os_detect {
+                    OsDetect::Linux { distro } => distro.as_deref().unwrap_or("Linux"),
+                    OsDetect::Windows { .. } => "Windows",
+                    OsDetect::Unknown => "Unknown",
+                };
+                let format = detect_unattend_format(os_name).unwrap_or(UnattendFormat::CloudInit);
+                let files = generate_unattend(format, &ucfg);
+                println!("Injecting unattended install config ({format:?})...");
+                for (name, contents) in &files {
+                    let dest = tmp.path().join(name);
+                    if let Some(parent) = dest.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    std::fs::write(&dest, contents).unwrap_or_else(|e| {
+                        eprintln!("error writing {name}: {e}");
+                        std::process::exit(1);
+                    });
+                    println!("  {name}");
+                }
+            }
+
+            check_cancel(&cancelled);
 
             println!("Staging complete. Building image...");
 
@@ -1608,12 +1929,36 @@ fn cmd_download(
     output_dir: &Path,
     list_languages: bool,
     list_editions: bool,
+    distro: Option<&str>,
+    version: Option<&str>,
+    list_distros_flag: bool,
 ) {
+    if list_distros_flag {
+        println!("Available Linux distributions:");
+        for d in list_distros() {
+            let versions: Vec<&str> = d.versions.iter().map(|v| v.version).collect();
+            println!("  {} ({}) — {}", d.name, d.id, versions.join(", "));
+        }
+        return;
+    }
+
+    if let Some(distro_name) = distro {
+        cmd_download_linux(distro_name, version, arch_str, output_dir);
+        return;
+    }
+
     if list_editions {
         println!("Available editions:");
+        println!();
+        println!("Windows:");
         for ed in EDITIONS {
             let archs: Vec<&str> = ed.product_edition_ids.iter().map(|(a, _)| *a).collect();
             println!("  {} ({})", ed.name, archs.join(", "));
+        }
+        println!();
+        println!("Linux (use --distro <name>):");
+        for d in list_distros() {
+            println!("  {} (--distro {})", d.name, d.id);
         }
         return;
     }
@@ -1736,6 +2081,92 @@ fn cmd_download(
             println!("  expected: {}", expected_hash.to_ascii_lowercase());
             println!("  actual:   {hex}");
             std::process::exit(1);
+        }
+    }
+}
+
+fn cmd_download_linux(distro_name: &str, version: Option<&str>, arch_str: &str, output_dir: &Path) {
+    let resolved = match resolve_download(distro_name, version, arch_str) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            eprintln!();
+            eprintln!("Available distros (use --list-distros to see all):");
+            for d in list_distros().iter().take(5) {
+                eprintln!("  --distro {}", d.id);
+            }
+            std::process::exit(1);
+        }
+    };
+
+    let out_path = output_dir.join(&resolved.filename);
+    println!("{} {} ({})", resolved.distro, resolved.version, resolved.arch);
+    println!("URL: {}", resolved.url);
+    println!("File: {}", resolved.filename);
+    if let Some(ref hash) = resolved.sha256 {
+        println!("SHA-256: {hash}");
+    }
+    println!("Downloading to: {}", out_path.display());
+
+    match download_iso(&resolved.url, &out_path, &mut |written, total| {
+        if total > 0 {
+            let pct = (written as f64 / total as f64 * 100.0) as u64;
+            eprint!(
+                "\r  {pct}% ({:.1} MB / {:.1} MB)",
+                written as f64 / (1024.0 * 1024.0),
+                total as f64 / (1024.0 * 1024.0),
+            );
+        } else {
+            eprint!("\r  {:.1} MB downloaded", written as f64 / (1024.0 * 1024.0));
+        }
+    }) {
+        Ok(()) => {
+            eprintln!();
+            println!("Download complete: {}", out_path.display());
+        }
+        Err(e) => {
+            eprintln!("\nerror: {e}");
+            std::process::exit(1);
+        }
+    }
+
+    if let Some(ref expected_hash) = resolved.sha256 {
+        eprintln!("Verifying SHA-256...");
+        match avvio_core::verify_download(&out_path, expected_hash) {
+            Ok(true) => println!("SHA-256 OK"),
+            Ok(false) => {
+                eprintln!("SHA-256 MISMATCH!");
+                std::process::exit(1);
+            }
+            Err(e) => {
+                eprintln!("error verifying: {e}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        eprintln!("No checksum available — fetching from mirror...");
+        if let Some(distro) = find_distro(distro_name) {
+            if let Some(ver) = distro.versions.first() {
+                for dl in ver.urls {
+                    if let Some(checksum_url) = dl.checksum_url {
+                        match avvio_core::fetch_checksum(checksum_url, &resolved.filename) {
+                            Ok(hash) => {
+                                println!("Fetched SHA-256: {hash}");
+                                match avvio_core::verify_download(&out_path, &hash) {
+                                    Ok(true) => println!("SHA-256 OK"),
+                                    Ok(false) => {
+                                        eprintln!("SHA-256 MISMATCH!");
+                                        std::process::exit(1);
+                                    }
+                                    Err(e) => eprintln!("warning: verification failed: {e}"),
+                                }
+                            }
+                            Err(_) => eprintln!("Could not fetch checksum — skipping verification"),
+                        }
+                        break;
+                    }
+                }
+            }
         }
     }
 }
@@ -2669,6 +3100,27 @@ fn mcp_tools_list(id: serde_json::Value) -> serde_json::Value {
                         },
                         "required": ["device"]
                     }
+                },
+                {
+                    "name": "list-distros",
+                    "description": "List available Linux distributions for download with version and architecture info",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {}
+                    }
+                },
+                {
+                    "name": "resolve-download",
+                    "description": "Resolve a download URL for a Linux distribution ISO",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "distro": { "type": "string", "description": "Distribution ID (ubuntu, debian, fedora, arch, alpine, mint, raspios)" },
+                            "version": { "type": "string", "description": "Specific version (optional — defaults to latest)" },
+                            "arch": { "type": "string", "description": "Architecture (amd64, arm64)", "default": "amd64" }
+                        },
+                        "required": ["distro"]
+                    }
                 }
             ]
         }
@@ -2687,6 +3139,8 @@ fn mcp_tools_call(id: serde_json::Value, request: &serde_json::Value) -> serde_j
         "verify" => mcp_tool_verify(&args),
         "benchmark" => mcp_tool_benchmark(&args),
         "safety" => mcp_tool_safety(&args),
+        "list-distros" => mcp_tool_list_distros(),
+        "resolve-download" => mcp_tool_resolve_download(&args),
         _ => Err(format!("Unknown tool: {tool_name}")),
     };
 
@@ -2862,4 +3316,50 @@ fn mcp_tool_safety(args: &serde_json::Value) -> Result<String, String> {
 
     let risk = assess_drive(device, iso_size);
     Ok(format_risk_report(&risk))
+}
+
+fn mcp_tool_list_distros() -> Result<String, String> {
+    let distros: Vec<serde_json::Value> = list_distros().iter().map(|d| {
+        let versions: Vec<serde_json::Value> = d.versions.iter().map(|v| {
+            let downloads: Vec<serde_json::Value> = v.urls.iter().map(|dl| {
+                serde_json::json!({
+                    "arch": dl.arch,
+                    "url": dl.url,
+                })
+            }).collect();
+            serde_json::json!({
+                "version": v.version,
+                "codename": v.codename,
+                "downloads": downloads,
+            })
+        }).collect();
+        serde_json::json!({
+            "name": d.name,
+            "id": d.id,
+            "versions": versions,
+        })
+    }).collect();
+
+    serde_json::to_string_pretty(&distros).map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_resolve_download(args: &serde_json::Value) -> Result<String, String> {
+    let distro = args.get("distro").and_then(|d| d.as_str())
+        .ok_or("Missing required argument: distro")?;
+    let version = args.get("version").and_then(|v| v.as_str());
+    let arch = args.get("arch").and_then(|a| a.as_str()).unwrap_or("amd64");
+
+    let resolved = resolve_download(distro, version, arch)
+        .map_err(|e| format!("{e}"))?;
+
+    let result = serde_json::json!({
+        "distro": resolved.distro,
+        "version": resolved.version,
+        "arch": resolved.arch,
+        "url": resolved.url,
+        "filename": resolved.filename,
+        "sha256": resolved.sha256,
+    });
+
+    serde_json::to_string_pretty(&result).map_err(|e| format!("JSON error: {e}"))
 }
