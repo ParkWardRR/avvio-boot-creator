@@ -16,6 +16,6 @@ export default defineConfig({
     command: 'cargo run --manifest-path ../../../Cargo.toml --package avvio -- config open --port 7700',
     url: 'http://127.0.0.1:7700',
     reuseExistingServer: true,
-    timeout: 30_000,
+    timeout: 300_000,
   },
 });
