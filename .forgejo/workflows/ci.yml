@@ -50,9 +50,23 @@ jobs:
           ci/build-release.sh
 
       - name: Create release
-        uses: actions/forgejo-release@v2
-        with:
-          direction: upload
-          tag: ${{ github.ref_name }}
-          title: ${{ github.ref_name }}
-          release-dir: dist/
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          API="https://forgejo.alpina.casa/api/v1/repos/alfa/avvio"
+          # Create the release
+          RELEASE_ID=$(curl -s -X POST "$API/releases" \
+            -H "Authorization: token $RELEASE_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"draft\":false,\"prerelease\":false}" \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+          echo "Created release $RELEASE_ID for $TAG"
+          # Upload assets from dist/
+          for f in dist/*; do
+            echo "Uploading $(basename "$f")..."
+            curl -s -X POST "$API/releases/$RELEASE_ID/assets?name=$(basename "$f")" \
+              -H "Authorization: token $RELEASE_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$f"
+          done
