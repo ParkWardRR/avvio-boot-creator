@@ -65,6 +65,29 @@ pub fn assess_drive(device: &BlockDevice, iso_size: u64) -> DriveRisk {
         level = RiskLevel::Dangerous;
     }
 
+    let mount_points = if device.name.is_empty() { vec![] } else { find_mount_points(&device.name) };
+    if !mount_points.is_empty() {
+        let critical = mount_points.iter().any(|mp| matches!(mp.as_str(), "/" | "/boot" | "/home" | "/var" | "/usr"));
+        if critical {
+            warnings.push(format!(
+                "{} has critical filesystem(s) mounted: {}",
+                device.path,
+                mount_points.join(", "),
+            ));
+            blocked = true;
+            level = RiskLevel::Dangerous;
+        } else {
+            warnings.push(format!(
+                "{} has mounted partition(s): {} — will be unmounted before writing",
+                device.path,
+                mount_points.join(", "),
+            ));
+            if level == RiskLevel::Safe {
+                level = RiskLevel::Caution;
+            }
+        }
+    }
+
     if is_likely_system_disk(device) {
         warnings.push(format!(
             "{} appears to be a system/boot disk — writing will destroy the OS",
@@ -93,6 +116,27 @@ pub fn assess_drive(device: &BlockDevice, iso_size: u64) -> DriveRisk {
         warnings,
         blocked,
     }
+}
+
+fn find_mount_points(device_name: &str) -> Vec<String> {
+    let dev_prefix = format!("/dev/{device_name}");
+
+    #[cfg(target_os = "linux")]
+    let mounts_text = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    #[cfg(not(target_os = "linux"))]
+    let mounts_text = std::process::Command::new("mount")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default();
+
+    let mut points = Vec::new();
+    for line in mounts_text.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() >= 2 && parts[0].starts_with(&dev_prefix) {
+            points.push(parts[1].to_string());
+        }
+    }
+    points
 }
 
 fn is_likely_system_disk(device: &BlockDevice) -> bool {
@@ -445,5 +489,11 @@ mod tests {
         let mut dev = make_device("/dev/sdc", 256, true);
         dev.model = "APPLE SSD AP1024N".to_string();
         assert!(is_likely_system_disk(&dev));
+    }
+
+    #[test]
+    fn find_mount_points_no_match() {
+        let points = find_mount_points("zzz_nonexistent");
+        assert!(points.is_empty());
     }
 }

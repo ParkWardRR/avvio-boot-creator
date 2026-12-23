@@ -346,6 +346,24 @@ pub fn download_iso(
     Ok(())
 }
 
+pub fn verify_download(path: &Path, expected_sha256: &str) -> Result<bool> {
+    use std::io::BufReader;
+    let file = std::fs::File::open(path)?;
+    let mut reader = BufReader::new(file);
+    let mut hasher = avvio_simd::Sha256::new();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let hash = hasher.finalize();
+    let digest: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(digest.eq_ignore_ascii_case(expected_sha256))
+}
+
 pub fn find_edition(name: &str) -> Result<&'static WindowsEdition> {
     let lower = name.to_ascii_lowercase();
     EDITIONS

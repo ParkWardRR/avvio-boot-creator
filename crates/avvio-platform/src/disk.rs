@@ -33,6 +33,12 @@ impl Write for DiskWriter {
     }
 }
 
+impl DiskWriter {
+    pub fn sync_all(&self) -> io::Result<()> {
+        platform::sync_file(&self.file)
+    }
+}
+
 impl Seek for DiskWriter {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         self.file.seek(pos)
@@ -121,11 +127,16 @@ mod platform {
         })
     }
 
+    pub fn sync_file(file: &std::fs::File) -> io::Result<()> {
+        file.sync_all()
+    }
+
     fn unmount_partitions(device_name: &str) -> PlatformResult<()> {
+        let dev_prefix = format!("/dev/{device_name}");
         let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
         for line in mounts.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 2 && parts[0].contains(device_name) {
+            if parts.len() >= 2 && parts[0].starts_with(&dev_prefix) {
                 let mountpoint = parts[1];
                 let status = std::process::Command::new("umount")
                     .arg(mountpoint)
@@ -148,6 +159,7 @@ mod platform {
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
+    use std::os::unix::io::AsRawFd;
 
     pub fn open_disk_platform(device: &BlockDevice) -> PlatformResult<DiskWriter> {
         let disk_name = &device.name;
@@ -183,6 +195,16 @@ mod platform {
             device: device.clone(),
         })
     }
+
+    pub fn sync_file(file: &std::fs::File) -> io::Result<()> {
+        // F_FULLFSYNC flushes the USB controller's write-back cache, not just the kernel buffer
+        let ret = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_FULLFSYNC) };
+        if ret == -1 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -193,6 +215,10 @@ mod platform {
         Err(PlatformError::Platform(
             "disk writing not supported on this platform".to_string(),
         ))
+    }
+
+    pub fn sync_file(file: &std::fs::File) -> io::Result<()> {
+        file.sync_all()
     }
 }
 

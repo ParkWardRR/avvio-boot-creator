@@ -10,6 +10,8 @@ pub enum Error {
     Download(String),
     #[error("API error: {0}")]
     ApiError(String),
+    #[error("operation cancelled")]
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

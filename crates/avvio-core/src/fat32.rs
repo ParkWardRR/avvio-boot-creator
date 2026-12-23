@@ -45,8 +45,15 @@ pub struct Fat32Params {
 
 impl Fat32Params {
     /// Calculate formatting parameters for a partition of `size_bytes`.
+    ///
+    /// Panics if `size_bytes` exceeds the FAT32 maximum of ~2 TiB (u32 sector count).
     pub fn for_size(size_bytes: u64, label: &str) -> Self {
-        let total_sectors = (size_bytes / SECTOR_SIZE as u64) as u32;
+        let raw_sectors = size_bytes / SECTOR_SIZE as u64;
+        assert!(
+            raw_sectors <= u32::MAX as u64,
+            "FAT32 partition too large: {size_bytes} bytes exceeds u32 sector limit"
+        );
+        let total_sectors = raw_sectors as u32;
         let cluster_bytes = cluster_size(size_bytes);
         let sectors_per_cluster = cluster_bytes / SECTOR_SIZE;
 
@@ -136,8 +143,9 @@ impl Fat32Params {
         bpb[65] = 0;
         // Boot signature
         bpb[66] = 0x29;
-        // Volume serial number (use a fixed value for reproducibility; caller can patch)
-        bpb[67..71].copy_from_slice(&0x12345678u32.to_le_bytes());
+        let mut serial = [0u8; 4];
+        getrandom::fill(&mut serial).expect("getrandom failed");
+        bpb[67..71].copy_from_slice(&serial);
         // Volume label
         bpb[71..82].copy_from_slice(&self.volume_label);
         // FS type string
@@ -970,13 +978,33 @@ mod tests {
     }
 
     #[test]
-    fn very_large_disk_2tb() {
+    fn very_large_disk_2tb_cluster_size() {
         let size = 2u64 * 1024 * 1024 * 1024 * 1024; // 2 TiB
-        // This overflows u32 for total_sectors — test that it doesn't panic
-        // Note: Fat32Params uses u32 for total_sectors, so 2TB wraps. The
-        // cluster size selection still works.
         let cs = cluster_size(size);
-        assert_eq!(cs, 32768); // > 32GB → 32KB clusters
+        assert_eq!(cs, 32768);
+    }
+
+    #[test]
+    #[should_panic(expected = "FAT32 partition too large")]
+    fn for_size_rejects_2tb() {
+        let size = 2u64 * 1024 * 1024 * 1024 * 1024;
+        Fat32Params::for_size(size, "TOOBIG");
+    }
+
+    #[test]
+    fn for_size_accepts_max_valid() {
+        let size = u32::MAX as u64 * 512;
+        let params = Fat32Params::for_size(size, "MAXFAT");
+        assert!(params.total_sectors > 0);
+    }
+
+    #[test]
+    fn volume_serial_is_random() {
+        let p1 = Fat32Params::for_size(1024 * 1024 * 1024, "A");
+        let p2 = Fat32Params::for_size(1024 * 1024 * 1024, "B");
+        let bpb1 = p1.build_bpb();
+        let bpb2 = p2.build_bpb();
+        assert_ne!(&bpb1[67..71], &bpb2[67..71]);
     }
 
     #[test]

@@ -52,6 +52,31 @@ mod platform {
         read_sysfs(path).parse().unwrap_or(512)
     }
 
+    fn is_usb_transport(dev_path: &Path) -> bool {
+        let device_dir = dev_path.join("device");
+        for ancestor in [
+            device_dir.as_path(),
+            device_dir.join("..").as_path(),
+            device_dir.join("../..").as_path(),
+            device_dir.join("../../..").as_path(),
+        ] {
+            if let Ok(resolved) = ancestor.canonicalize() {
+                let driver_link = resolved.join("driver");
+                if let Ok(driver_target) = fs::read_link(&driver_link) {
+                    let driver_name = driver_target
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
+                    if driver_name == "usb-storage" || driver_name == "uas" {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn list_removable_devices() -> PlatformResult<Vec<BlockDevice>> {
         let mut devices = Vec::new();
         let block_dir = Path::new("/sys/block");
@@ -66,6 +91,9 @@ mod platform {
                 || name.starts_with("dm-")
                 || name.starts_with("sr")
                 || name.starts_with("zram")
+                || name.starts_with("nbd")
+                || name.starts_with("md")
+                || name.starts_with("bcache")
             {
                 continue;
             }
@@ -73,7 +101,8 @@ mod platform {
             let dev_path = block_dir.join(&name);
 
             let removable = read_sysfs(&dev_path.join("removable")) == "1";
-            if !removable {
+            let usb_transport = is_usb_transport(&dev_path);
+            if !removable && !usb_transport {
                 continue;
             }
 
@@ -92,7 +121,7 @@ mod platform {
                 path: format!("/dev/{name}"),
                 name,
                 size,
-                removable,
+                removable: removable || usb_transport,
                 model,
                 vendor,
                 sector_size,
@@ -179,7 +208,9 @@ mod platform {
 
         let plist = String::from_utf8_lossy(&output.stdout);
         let removable = plist_bool(&plist, "RemovableMedia")
-            || plist_bool(&plist, "Removable");
+            || plist_bool(&plist, "Removable")
+            || plist_bool(&plist, "Ejectable")
+            || plist_string(&plist, "Protocol").as_deref() == Some("USB");
         let size = plist_integer(&plist, "TotalSize");
         let model = plist_string(&plist, "MediaName").unwrap_or_default();
         let sector_size = plist_integer(&plist, "DeviceBlockSize") as u32;

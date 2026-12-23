@@ -1,11 +1,11 @@
 use avvio_core::{
     Arch, BootType, DownloadSession, EfiArch, OsDetect, PartitionScheme, Win11BypassOptions,
-    WriteMode, apply_bypass_to_extracted_files, dd_write, download_iso, extract_iso_files,
-    find_edition, generate_grub_config_loopback, minimum_drive_size, parse_iso, plan_multiboot,
-    plan_partitions, scan_iso_directory, setup_boot_partition, split_wim,
+    WriteMode, apply_bypass_to_extracted_files, dd_write_cancellable, download_iso,
+    extract_iso_files, find_edition, generate_grub_config_loopback, minimum_drive_size, parse_iso,
+    plan_multiboot, plan_partitions, scan_iso_directory, setup_boot_partition, split_wim,
     swap_ms2023_bootloaders, total_iso_size, EDITIONS,
 };
-use avvio_platform::{assess_drive, format_risk_report, list_removable_devices, open_file_as_disk};
+use avvio_platform::{assess_drive, format_risk_report, list_removable_devices, open_disk, open_file_as_disk};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -316,10 +316,10 @@ fn main() {
             scheme,
             win11_bypass,
             ms2023_bootloaders,
-            force: _force,
+            force,
             image_size_gb,
             format,
-        } => cmd_write(&iso, &target, &scheme, win11_bypass, ms2023_bootloaders, image_size_gb, format.as_deref()),
+        } => cmd_write(&iso, &target, &scheme, win11_bypass, ms2023_bootloaders, force, image_size_gb, format.as_deref()),
         Commands::Verify { iso, sha256 } => cmd_verify(&iso, &sha256),
         Commands::Benchmark { size_mb, json } => cmd_benchmark(size_mb, json),
         Commands::Download {
@@ -694,6 +694,7 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         &scheme_str,
         cfg.options.win11_bypass,
         cfg.options.ms2023_bootloaders,
+        cfg.options.force,
         cfg.target.size_gb,
         cfg.target.format.as_deref(),
     );
@@ -734,12 +735,122 @@ fn check_cancel(cancelled: &AtomicBool) {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn format_and_populate_ntfs(
+    target: &Path,
+    offset: u64,
+    size: u64,
+    label: &str,
+    source_dir: &Path,
+    is_block_device: bool,
+) -> std::result::Result<(), String> {
+    use std::process::Command;
+
+    if is_block_device {
+        // For real devices, the partition is a numbered device (e.g., /dev/sdb1).
+        // We can't easily determine the partition device name from offset alone,
+        // so we use losetup to create a loop device for the partition region.
+        let lo_output = Command::new("losetup")
+            .args(["--find", "--show", "--offset", &offset.to_string(),
+                   "--sizelimit", &size.to_string()])
+            .arg(target)
+            .output()
+            .map_err(|e| format!("losetup failed: {e}"))?;
+        if !lo_output.status.success() {
+            return Err(format!("losetup failed: {}", String::from_utf8_lossy(&lo_output.stderr)));
+        }
+        let loop_dev = String::from_utf8_lossy(&lo_output.stdout).trim().to_string();
+        let result = format_mount_copy_ntfs(Path::new(&loop_dev), label, source_dir);
+        let _ = Command::new("losetup").args(["--detach", &loop_dev]).status();
+        result
+    } else {
+        // For image files, use losetup to map the partition region.
+        let lo_output = Command::new("losetup")
+            .args(["--find", "--show", "--offset", &offset.to_string(),
+                   "--sizelimit", &size.to_string()])
+            .arg(target)
+            .output()
+            .map_err(|e| format!("losetup failed: {e}"))?;
+        if !lo_output.status.success() {
+            return Err(format!("losetup failed: {}", String::from_utf8_lossy(&lo_output.stderr)));
+        }
+        let loop_dev = String::from_utf8_lossy(&lo_output.stdout).trim().to_string();
+        let result = format_mount_copy_ntfs(Path::new(&loop_dev), label, source_dir);
+        let _ = Command::new("losetup").args(["--detach", &loop_dev]).status();
+        result
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn format_mount_copy_ntfs(
+    device: &Path,
+    label: &str,
+    source_dir: &Path,
+) -> std::result::Result<(), String> {
+    use std::process::Command;
+
+    let cluster_size = avvio_platform::recommended_ntfs_cluster_size(0);
+    avvio_platform::format_ntfs(device, label, cluster_size)
+        .map_err(|e| format!("NTFS format failed: {e}"))?;
+
+    let mount_dir = tempfile::tempdir().map_err(|e| format!("tmpdir: {e}"))?;
+    let status = Command::new("mount")
+        .args(["-t", "ntfs3"])
+        .arg(device)
+        .arg(mount_dir.path())
+        .status()
+        .or_else(|_| {
+            Command::new("mount")
+                .args(["-t", "ntfs-3g"])
+                .arg(device)
+                .arg(mount_dir.path())
+                .status()
+        })
+        .map_err(|e| format!("mount failed: {e}"))?;
+    if !status.success() {
+        return Err("failed to mount NTFS partition (need ntfs-3g or kernel ntfs3)".into());
+    }
+
+    let result = copy_dir_recursive(source_dir, mount_dir.path());
+
+    let _ = Command::new("umount").arg(mount_dir.path()).status();
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::result::Result<(), String> {
+    use std::process::Command;
+    let status = Command::new("cp")
+        .args(["-a"])
+        .arg(src.join("."))
+        .arg(dst)
+        .status()
+        .map_err(|e| format!("cp failed: {e}"))?;
+    if !status.success() {
+        return Err("file copy to NTFS partition failed".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn format_and_populate_ntfs(
+    _target: &Path,
+    _offset: u64,
+    _size: u64,
+    _label: &str,
+    _source_dir: &Path,
+    _is_block_device: bool,
+) -> std::result::Result<(), String> {
+    Err("NTFS partition formatting is only supported on Linux (requires mkfs.ntfs and ntfs-3g/ntfs3)".into())
+}
+
 fn cmd_write(
     iso_path: &PathBuf,
     target: &PathBuf,
     scheme_str: &str,
     win11_bypass: bool,
     ms2023_bootloaders: bool,
+    force: bool,
     image_size_gb: Option<u64>,
     format_str: Option<&str>,
 ) {
@@ -802,11 +913,42 @@ fn cmd_write(
         }
     };
 
-    let drive_size = match image_size_gb {
-        Some(gb) => gb * 1024 * 1024 * 1024,
-        None => {
-            eprintln!("error: direct device writing requires root privileges.");
-            eprintln!("       Use --image-size-gb to create an image file instead.");
+    let is_block_device = target.starts_with("/dev/");
+    let drive_size = match (image_size_gb, is_block_device) {
+        (Some(gb), _) => gb * 1024 * 1024 * 1024,
+        (None, true) => {
+            let devices = match list_removable_devices() {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("error enumerating devices: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let target_str = target.to_string_lossy();
+            match devices.iter().find(|d| d.path == target_str.as_ref()) {
+                Some(dev) => {
+                    let risk = assess_drive(dev, info.volume_size);
+                    let report = format_risk_report(&risk);
+                    if !report.is_empty() {
+                        eprintln!("{report}");
+                    }
+                    if risk.blocked && !force {
+                        eprintln!("Aborted.");
+                        std::process::exit(1);
+                    }
+                    dev.size
+                }
+                None => {
+                    eprintln!("error: {} not found in removable devices list", target.display());
+                    eprintln!("       Use --force to write to non-removable devices,");
+                    eprintln!("       or --image-size-gb to create an image file instead.");
+                    std::process::exit(1);
+                }
+            }
+        }
+        (None, false) => {
+            eprintln!("error: target is not a device path.");
+            eprintln!("       Use --image-size-gb to create an image file.");
             std::process::exit(1);
         }
     };
@@ -820,7 +962,11 @@ fn cmd_write(
     };
 
     println!("ISO: {}", iso_path.display());
-    println!("Target: {} ({:.1} GB image)", target.display(), drive_size as f64 / (1024.0 * 1024.0 * 1024.0));
+    if is_block_device {
+        println!("Target: {} ({:.1} GB device)", target.display(), drive_size as f64 / (1024.0 * 1024.0 * 1024.0));
+    } else {
+        println!("Target: {} ({:.1} GB image)", target.display(), drive_size as f64 / (1024.0 * 1024.0 * 1024.0));
+    }
     println!("Write mode: {}", plan.write_mode);
     println!("Partitions: {}", plan.partitions.len());
 
@@ -836,18 +982,33 @@ fn cmd_write(
                     std::process::exit(1);
                 }
             };
-            let mut disk = match open_file_as_disk(target, drive_size) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("error creating image: {e}");
-                    std::process::exit(1);
+            let mut disk = if is_block_device {
+                let devices = list_removable_devices().unwrap_or_default();
+                let target_str = target.to_string_lossy();
+                let dev = devices.iter().find(|d| d.path == target_str.as_ref());
+                match dev {
+                    Some(d) => match open_disk(d, force) {
+                        Ok(dw) => dw,
+                        Err(e) => {
+                            eprintln!("error opening device: {e}");
+                            std::process::exit(1);
+                        }
+                    },
+                    None => {
+                        eprintln!("error: device {} not found", target.display());
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                match open_file_as_disk(target, drive_size) {
+                    Ok(d) => d,
+                    Err(e) => {
+                        eprintln!("error creating image: {e}");
+                        std::process::exit(1);
+                    }
                 }
             };
-            let cancel_ref = Arc::clone(&cancelled);
-            match dd_write(&mut iso_file, &mut disk, info.volume_size, |written, total| {
-                if cancel_ref.load(Ordering::Relaxed) {
-                    return;
-                }
+            match dd_write_cancellable(&mut iso_file, &mut disk, info.volume_size, Some(&cancelled), &mut |written, total| {
                 let pct = if total > 0 {
                     (written as f64 / total as f64 * 100.0) as u64
                 } else {
@@ -1019,12 +1180,30 @@ fn cmd_write(
                     write_mbr, ATTR_NO_DRIVE_LETTER, GUID_BASIC_DATA, GUID_ESP, GUID_LINUX_FS,
                     PT_ESP, PT_FAT32_LBA, PT_LINUX, PT_NTFS,
                 };
-                // 1. Create the image file.
-                let mut disk = match open_file_as_disk(target, drive_size) {
-                    Ok(d) => d,
-                    Err(e) => {
-                        eprintln!("error creating image: {e}");
-                        std::process::exit(1);
+                let mut disk = if is_block_device {
+                    let devices = list_removable_devices().unwrap_or_default();
+                    let target_str = target.to_string_lossy();
+                    let dev = devices.iter().find(|d| d.path == target_str.as_ref());
+                    match dev {
+                        Some(d) => match open_disk(d, force) {
+                            Ok(dw) => dw,
+                            Err(e) => {
+                                eprintln!("error opening device: {e}");
+                                std::process::exit(1);
+                            }
+                        },
+                        None => {
+                            eprintln!("error: device {} not found", target.display());
+                            std::process::exit(1);
+                        }
+                    }
+                } else {
+                    match open_file_as_disk(target, drive_size) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            eprintln!("error creating image: {e}");
+                            std::process::exit(1);
+                        }
                     }
                 };
 
@@ -1109,6 +1288,10 @@ fn cmd_write(
                                     (PartitionType::LinuxFs, _) => PT_LINUX,
                                     _ => PT_FAT32_LBA,
                                 };
+                                if start > u32::MAX as u64 || size > u32::MAX as u64 {
+                                    eprintln!("error: partition exceeds MBR 2 TiB limit (start={start}, size={size})");
+                                    std::process::exit(1);
+                                }
                                 MbrPartitionEntry {
                                     status: if part.bootable { 0x80 } else { 0x00 },
                                     partition_type: pt,
@@ -1131,57 +1314,82 @@ fn cmd_write(
 
                 check_cancel(&cancelled);
 
-                // 4. Format and populate FAT32 partitions.
+                // 4. Format and populate partitions.
                 for (i, (part, &(start_lba, size_sectors))) in
                     plan.partitions.iter().zip(part_ranges.iter()).enumerate()
                 {
-                    if part.filesystem != Filesystem::Fat32 {
-                        println!(
-                            "  Partition #{i} \"{}\": {} — skipping (not FAT32)",
-                            part.label, part.filesystem
-                        );
-                        continue;
-                    }
-
                     let part_offset = start_lba * 512;
                     let part_bytes = size_sectors * 512;
-                    println!(
-                        "  Partition #{i} \"{}\": {:.1} MB FAT32",
-                        part.label,
-                        part_bytes as f64 / (1024.0 * 1024.0)
-                    );
 
-                    let fat_params = Fat32Params::for_size(part_bytes, &part.label);
-                    {
-                        let mut pw =
-                            OffsetWriter { inner: &mut disk, base: part_offset };
-                        if let Err(e) = fat_params.format(&mut pw) {
-                            eprintln!("error formatting partition #{i}: {e}");
-                            std::process::exit(1);
-                        }
-                        println!("    Formatted ({} clusters).", fat_params.total_clusters());
-                    }
-
-                    check_cancel(&cancelled);
-
-                    {
-                        let mut pw =
-                            OffsetWriter { inner: &mut disk, base: part_offset };
-                        match populate_fat32(&mut pw, tmp.path()) {
-                            Ok(written) => {
-                                println!(
-                                    "    Populated: {:.1} MB written.",
-                                    written as f64 / (1024.0 * 1024.0)
-                                );
+                    match part.filesystem {
+                        Filesystem::Fat32 => {
+                            println!(
+                                "  Partition #{i} \"{}\": {:.1} MB FAT32",
+                                part.label,
+                                part_bytes as f64 / (1024.0 * 1024.0)
+                            );
+                            let fat_params = Fat32Params::for_size(part_bytes, &part.label);
+                            {
+                                let mut pw =
+                                    OffsetWriter { inner: &mut disk, base: part_offset };
+                                if let Err(e) = fat_params.format(&mut pw) {
+                                    eprintln!("error formatting partition #{i}: {e}");
+                                    std::process::exit(1);
+                                }
+                                println!("    Formatted ({} clusters).", fat_params.total_clusters());
                             }
-                            Err(e) => {
-                                eprintln!("error populating partition #{i}: {e}");
+
+                            check_cancel(&cancelled);
+
+                            {
+                                let mut pw =
+                                    OffsetWriter { inner: &mut disk, base: part_offset };
+                                match populate_fat32(&mut pw, tmp.path()) {
+                                    Ok(written) => {
+                                        println!(
+                                            "    Populated: {:.1} MB written.",
+                                            written as f64 / (1024.0 * 1024.0)
+                                        );
+                                    }
+                                    Err(e) => {
+                                        eprintln!("error populating partition #{i}: {e}");
+                                        std::process::exit(1);
+                                    }
+                                }
+                            }
+                        }
+                        Filesystem::Ntfs => {
+                            println!(
+                                "  Partition #{i} \"{}\": {:.1} MB NTFS",
+                                part.label,
+                                part_bytes as f64 / (1024.0 * 1024.0)
+                            );
+                            if !avvio_platform::has_mkfs_ntfs() {
+                                eprintln!("error: NTFS formatting requires mkfs.ntfs (install ntfs-3g or ntfsprogs)");
                                 std::process::exit(1);
                             }
+                            check_cancel(&cancelled);
+                            if let Err(e) = format_and_populate_ntfs(
+                                target, part_offset, part_bytes, &part.label, tmp.path(),
+                                is_block_device,
+                            ) {
+                                eprintln!("error formatting/populating NTFS partition #{i}: {e}");
+                                std::process::exit(1);
+                            }
+                            println!("    NTFS partition populated.");
+                        }
+                        _ => {
+                            println!(
+                                "  Partition #{i} \"{}\": {} — skipping",
+                                part.label, part.filesystem
+                            );
                         }
                     }
                 }
 
+                if let Err(e) = disk.sync_all() {
+                    eprintln!("warning: sync failed: {e}");
+                }
                 drop(disk);
                 println!("Image written: {}", target.display());
 

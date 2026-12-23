@@ -4,6 +4,7 @@ use avvio_simd::copy::fast_copy;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const DD_BUF_SIZE: usize = 1024 * 1024; // 1 MB
 
@@ -18,11 +19,31 @@ where
     W: Write,
     F: FnMut(u64, u64),
 {
+    dd_write_cancellable(source, dest, total_bytes, None, &mut progress)
+}
+
+pub fn dd_write_cancellable<R, W, F>(
+    source: &mut R,
+    dest: &mut W,
+    total_bytes: u64,
+    cancel: Option<&AtomicBool>,
+    progress: &mut F,
+) -> Result<u64>
+where
+    R: Read,
+    W: Write,
+    F: FnMut(u64, u64),
+{
     let mut read_buf = vec![0u8; DD_BUF_SIZE];
     let mut write_buf = vec![0u8; DD_BUF_SIZE];
     let mut written: u64 = 0;
 
     loop {
+        if let Some(c) = cancel {
+            if c.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
+        }
         let to_read = DD_BUF_SIZE.min((total_bytes - written) as usize);
         if to_read == 0 {
             break;

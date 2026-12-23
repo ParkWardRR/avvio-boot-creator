@@ -23,10 +23,10 @@ pub use mbr::{
 };
 pub use download::{
     Arch, DownloadLink, DownloadSession, LanguageOption, WindowsEdition, EDITIONS, download_iso,
-    find_edition,
+    find_edition, verify_download,
 };
 pub use error::{Error, Result};
-pub use extract::{dd_write, extract_iso_files};
+pub use extract::{dd_write, dd_write_cancellable, extract_iso_files};
 pub use iso::{BootType, EfiArch, IsoFile, IsoInfo, OsDetect, parse_iso};
 pub use md5sum::update_md5sum_manifest;
 pub use multiboot::{
