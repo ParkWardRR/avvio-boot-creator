@@ -6,7 +6,11 @@ const SECTOR_SIZE: u64 = 2048;
 const SYSTEM_AREA_SECTORS: u64 = 16;
 const VD_TYPE_BOOT_RECORD: u8 = 0;
 const VD_TYPE_PRIMARY: u8 = 1;
+const VD_TYPE_SUPPLEMENTARY: u8 = 2;
 const VD_TYPE_TERMINATOR: u8 = 255;
+const JOLIET_ESCAPE_LEVEL1: &[u8; 3] = b"\x25\x2F\x40";
+const JOLIET_ESCAPE_LEVEL2: &[u8; 3] = b"\x25\x2F\x43";
+const JOLIET_ESCAPE_LEVEL3: &[u8; 3] = b"\x25\x2F\x45";
 const CD001: &[u8; 5] = b"CD001";
 const EL_TORITO_ID: &[u8] = b"EL TORITO SPECIFICATION";
 const FOUR_GB: u64 = 4 * 1024 * 1024 * 1024;
@@ -97,11 +101,21 @@ pub fn parse_iso(path: &Path) -> Result<IsoInfo> {
     let mut file = std::fs::File::open(path).map_err(Error::Io)?;
 
     let is_hybrid = detect_hybrid(&mut file)?;
-    let (pvd, has_eltorito) = parse_volume_descriptors(&mut file)?;
+    let (pvd, has_eltorito, joliet) = parse_volume_descriptors(&mut file)?;
     let mut files = read_directory_tree(&mut file, &pvd, pvd.root_dir_record.clone(), "/")?;
 
-    // If the ISO 9660 tree is too sparse (e.g. UDF-only Windows ISOs with just
-    // a README.TXT), try reading the UDF directory tree as a fallback.
+    // Joliet gives proper long filenames; prefer over PVD's 8.3 names.
+    if let Some(ref jvd) = joliet {
+        if let Ok(joliet_files) = read_directory_tree_joliet(&mut file, jvd, jvd.root_dir_record.clone(), "/") {
+            if joliet_files.len() >= files.len() {
+                files = joliet_files;
+            }
+        }
+    }
+
+    // If the tree is still too sparse (e.g. UDF-only Windows ISOs with just
+    // a README.TXT), try reading the UDF directory tree. UDF is the most
+    // capable so it wins when present.
     let non_dir_files = files.iter().filter(|f| !f.is_directory).count();
     if non_dir_files <= 2 {
         if let Ok(udf_files) = read_udf_tree(&mut file) {
@@ -505,10 +519,21 @@ fn detect_hybrid(file: &mut std::fs::File) -> Result<bool> {
     }
 }
 
+fn is_joliet_svd(buf: &[u8; SECTOR_SIZE as usize]) -> bool {
+    let escape_sequences = &buf[88..120];
+    for seq in [JOLIET_ESCAPE_LEVEL1, JOLIET_ESCAPE_LEVEL2, JOLIET_ESCAPE_LEVEL3] {
+        if escape_sequences.windows(3).any(|w| w == seq.as_slice()) {
+            return true;
+        }
+    }
+    false
+}
+
 fn parse_volume_descriptors(
     file: &mut std::fs::File,
-) -> Result<(PrimaryVolumeDescriptor, bool)> {
+) -> Result<(PrimaryVolumeDescriptor, bool, Option<PrimaryVolumeDescriptor>)> {
     let mut pvd: Option<PrimaryVolumeDescriptor> = None;
+    let mut joliet: Option<PrimaryVolumeDescriptor> = None;
     let mut has_eltorito = false;
     let mut sector = SYSTEM_AREA_SECTORS;
 
@@ -535,6 +560,11 @@ fn parse_volume_descriptors(
             VD_TYPE_PRIMARY => {
                 pvd = Some(parse_pvd(&buf)?);
             }
+            VD_TYPE_SUPPLEMENTARY => {
+                if is_joliet_svd(&buf) {
+                    joliet = Some(parse_pvd(&buf)?);
+                }
+            }
             VD_TYPE_TERMINATOR => break,
             _ => {}
         }
@@ -548,7 +578,7 @@ fn parse_volume_descriptors(
     let pvd = pvd.ok_or_else(|| {
         Error::InvalidIso("no Primary Volume Descriptor found".into())
     })?;
-    Ok((pvd, has_eltorito))
+    Ok((pvd, has_eltorito, joliet))
 }
 
 fn parse_pvd(buf: &[u8; SECTOR_SIZE as usize]) -> Result<PrimaryVolumeDescriptor> {
@@ -671,6 +701,83 @@ fn read_directory_tree(
     }
 
     Ok(entries)
+}
+
+fn read_directory_tree_joliet(
+    file: &mut std::fs::File,
+    pvd: &PrimaryVolumeDescriptor,
+    dir_record: DirRecordRaw,
+    prefix: &str,
+) -> Result<Vec<IsoFile>> {
+    let block_size = pvd.logical_block_size as u64;
+    let extent_offset = dir_record.extent_location as u64 * block_size;
+    let extent_len = dir_record.data_length as usize;
+
+    file.seek(SeekFrom::Start(extent_offset))
+        .map_err(Error::Io)?;
+    let mut dir_data = vec![0u8; extent_len];
+    file.read_exact(&mut dir_data).map_err(Error::Io)?;
+
+    let mut entries = Vec::new();
+    let mut pos = 0;
+
+    while pos < extent_len {
+        if dir_data[pos] == 0 {
+            let next_sector = ((pos / block_size as usize) + 1) * block_size as usize;
+            if next_sector >= extent_len {
+                break;
+            }
+            pos = next_sector;
+            continue;
+        }
+
+        let record_len = dir_data[pos] as usize;
+        if record_len < 34 || pos + record_len > extent_len {
+            break;
+        }
+
+        let rec = parse_dir_record_raw(&dir_data[pos..pos + record_len])?;
+        pos += record_len;
+
+        if rec.file_id_len == 1 && (rec.file_id[0] == 0x00 || rec.file_id[0] == 0x01) {
+            continue;
+        }
+
+        let name = decode_joliet_filename(&rec.file_id);
+        if name.is_empty() {
+            continue;
+        }
+
+        let is_dir = rec.file_flags & 0x02 != 0;
+        let full_path = if prefix == "/" {
+            format!("/{name}")
+        } else {
+            format!("{prefix}/{name}")
+        };
+
+        entries.push(IsoFile {
+            path: full_path.clone(),
+            size: rec.data_length as u64,
+            extent_lba: rec.extent_location,
+            is_directory: is_dir,
+        });
+
+        if is_dir {
+            let children = read_directory_tree_joliet(file, pvd, rec, &full_path)?;
+            entries.extend(children);
+        }
+    }
+
+    Ok(entries)
+}
+
+fn decode_joliet_filename(data: &[u8]) -> String {
+    let chars: Vec<u16> = data
+        .chunks_exact(2)
+        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .collect();
+    let name = String::from_utf16_lossy(&chars);
+    name.split(';').next().unwrap_or(&name).to_string()
 }
 
 fn decode_str_a(data: &[u8]) -> String {
@@ -1328,5 +1435,218 @@ mod tests {
     fn nonexistent_file_returns_error() {
         let result = parse_iso(std::path::Path::new("/nonexistent/path/fake.iso"));
         assert!(result.is_err());
+    }
+
+    // ── Joliet extension tests ──────────────────────────────────────
+
+    fn encode_utf16be(s: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in s.encode_utf16() {
+            out.extend_from_slice(&c.to_be_bytes());
+        }
+        out
+    }
+
+    fn build_joliet_dir_record(extent_lba: u32, data_len: u32, flags: u8, file_id: &[u8]) -> Vec<u8> {
+        let id_len = file_id.len() as u8;
+        let mut rec_len = 33 + id_len as usize;
+        if rec_len % 2 != 0 {
+            rec_len += 1;
+        }
+        let mut rec = vec![0u8; rec_len];
+        rec[0] = rec_len as u8;
+        rec[2..6].copy_from_slice(&extent_lba.to_le_bytes());
+        rec[6..10].copy_from_slice(&extent_lba.to_be_bytes());
+        rec[10..14].copy_from_slice(&data_len.to_le_bytes());
+        rec[14..18].copy_from_slice(&data_len.to_be_bytes());
+        rec[25] = flags;
+        rec[28..30].copy_from_slice(&1u16.to_le_bytes());
+        rec[30..32].copy_from_slice(&1u16.to_be_bytes());
+        rec[32] = id_len;
+        rec[33..33 + id_len as usize].copy_from_slice(file_id);
+        rec
+    }
+
+    fn build_joliet_iso(volume_id: &str) -> tempfile::NamedTempFile {
+        let mut tmp = tempfile::NamedTempFile::new().unwrap();
+
+        // System area
+        tmp.write_all(&vec![0u8; 16 * SECTOR_SIZE as usize]).unwrap();
+
+        let total_sectors: u32 = 25;
+
+        // Sector 16: PVD — root dir at sector 20 with 8.3 names
+        let mut pvd_buf = [0u8; SECTOR_SIZE as usize];
+        pvd_buf[0] = VD_TYPE_PRIMARY;
+        pvd_buf[1..6].copy_from_slice(CD001);
+        pvd_buf[6] = 1;
+        let vol_id = volume_id.as_bytes();
+        let copy_len = vol_id.len().min(32);
+        pvd_buf[40..40 + copy_len].copy_from_slice(&vol_id[..copy_len]);
+        pvd_buf[80..84].copy_from_slice(&total_sectors.to_le_bytes());
+        pvd_buf[84..88].copy_from_slice(&total_sectors.to_be_bytes());
+        let lbs: u16 = 2048;
+        pvd_buf[128..130].copy_from_slice(&lbs.to_le_bytes());
+        pvd_buf[130..132].copy_from_slice(&lbs.to_be_bytes());
+        let root_dir = build_dir_record(20, SECTOR_SIZE as u32, 0x02, &[0x00]);
+        pvd_buf[156..156 + root_dir.len()].copy_from_slice(&root_dir);
+        tmp.write_all(&pvd_buf).unwrap();
+
+        // Sector 17: Joliet SVD — root dir at sector 21 with UTF-16BE names
+        let mut svd_buf = [0u8; SECTOR_SIZE as usize];
+        svd_buf[0] = VD_TYPE_SUPPLEMENTARY;
+        svd_buf[1..6].copy_from_slice(CD001);
+        svd_buf[6] = 1;
+        // Escape sequences at bytes 88-120 — Joliet Level 3
+        svd_buf[88..91].copy_from_slice(JOLIET_ESCAPE_LEVEL3);
+        // Volume ID as UTF-16BE
+        let vol_utf16 = encode_utf16be(volume_id);
+        let vol_copy = vol_utf16.len().min(32);
+        svd_buf[40..40 + vol_copy].copy_from_slice(&vol_utf16[..vol_copy]);
+        svd_buf[80..84].copy_from_slice(&total_sectors.to_le_bytes());
+        svd_buf[84..88].copy_from_slice(&total_sectors.to_be_bytes());
+        svd_buf[128..130].copy_from_slice(&lbs.to_le_bytes());
+        svd_buf[130..132].copy_from_slice(&lbs.to_be_bytes());
+        let joliet_root = build_joliet_dir_record(21, SECTOR_SIZE as u32 * 2, 0x02, &[0x00]);
+        svd_buf[156..156 + joliet_root.len()].copy_from_slice(&joliet_root);
+        tmp.write_all(&svd_buf).unwrap();
+
+        // Sector 18: Terminator
+        let mut term = [0u8; SECTOR_SIZE as usize];
+        term[0] = VD_TYPE_TERMINATOR;
+        term[1..6].copy_from_slice(CD001);
+        term[6] = 1;
+        tmp.write_all(&term).unwrap();
+
+        // Sector 19: padding
+        tmp.write_all(&[0u8; SECTOR_SIZE as usize]).unwrap();
+
+        // Sector 20: PVD root directory (8.3 names)
+        let mut pvd_root = vec![0u8; SECTOR_SIZE as usize];
+        let mut off = 0;
+        let dot = build_dir_record(20, SECTOR_SIZE as u32, 0x02, &[0x00]);
+        pvd_root[off..off + dot.len()].copy_from_slice(&dot);
+        off += dot.len();
+        let dotdot = build_dir_record(20, SECTOR_SIZE as u32, 0x02, &[0x01]);
+        pvd_root[off..off + dotdot.len()].copy_from_slice(&dotdot);
+        off += dotdot.len();
+        // 8.3 name: "README.TXT;1"
+        let readme_83 = build_dir_record(23, 1024, 0x00, b"README.TXT;1");
+        pvd_root[off..off + readme_83.len()].copy_from_slice(&readme_83);
+        off += readme_83.len();
+        // 8.3 name: "LONGFI~1.TXT;1"
+        let long_83 = build_dir_record(24, 2048, 0x00, b"LONGFI~1.TXT;1");
+        pvd_root[off..off + long_83.len()].copy_from_slice(&long_83);
+        tmp.write_all(&pvd_root).unwrap();
+
+        // Sector 21-22: Joliet root directory (UTF-16BE names)
+        let mut joliet_root_data = vec![0u8; SECTOR_SIZE as usize * 2];
+        let mut off = 0;
+        let dot = build_joliet_dir_record(21, SECTOR_SIZE as u32 * 2, 0x02, &[0x00]);
+        joliet_root_data[off..off + dot.len()].copy_from_slice(&dot);
+        off += dot.len();
+        let dotdot = build_joliet_dir_record(21, SECTOR_SIZE as u32 * 2, 0x02, &[0x01]);
+        joliet_root_data[off..off + dotdot.len()].copy_from_slice(&dotdot);
+        off += dotdot.len();
+        // UTF-16BE: "readme.txt;1"
+        let readme_name = encode_utf16be("readme.txt;1");
+        let readme_j = build_joliet_dir_record(23, 1024, 0x00, &readme_name);
+        joliet_root_data[off..off + readme_j.len()].copy_from_slice(&readme_j);
+        off += readme_j.len();
+        // UTF-16BE: "Long Filename With Spaces.txt;1"
+        let long_name = encode_utf16be("Long Filename With Spaces.txt;1");
+        let long_j = build_joliet_dir_record(24, 2048, 0x00, &long_name);
+        joliet_root_data[off..off + long_j.len()].copy_from_slice(&long_j);
+        off += long_j.len();
+        // UTF-16BE: "données café.txt;1" (with accented chars)
+        let unicode_name = encode_utf16be("donn\u{00e9}es caf\u{00e9}.txt;1");
+        let unicode_j = build_joliet_dir_record(24, 512, 0x00, &unicode_name);
+        joliet_root_data[off..off + unicode_j.len()].copy_from_slice(&unicode_j);
+        tmp.write_all(&joliet_root_data).unwrap();
+
+        // Pad remaining sectors
+        for _ in 23..total_sectors {
+            tmp.write_all(&[0u8; SECTOR_SIZE as usize]).unwrap();
+        }
+
+        tmp
+    }
+
+    #[test]
+    fn joliet_svd_detected() {
+        let tmp = build_joliet_iso("JOLIET_TEST");
+        let info = parse_iso(tmp.path()).unwrap();
+        // Joliet gives 3 files vs PVD's 2, so Joliet should be used
+        assert_eq!(info.files.iter().filter(|f| !f.is_directory).count(), 3);
+    }
+
+    #[test]
+    fn joliet_long_filenames() {
+        let tmp = build_joliet_iso("JOLIET_LONG");
+        let info = parse_iso(tmp.path()).unwrap();
+        let names: Vec<&str> = info.files.iter().map(|f| f.path.as_str()).collect();
+        // Joliet gives the proper long name, not the 8.3 "LONGFI~1.TXT"
+        assert!(names.contains(&"/Long Filename With Spaces.txt"));
+        // Also has the readme
+        assert!(names.contains(&"/readme.txt"));
+    }
+
+    #[test]
+    fn joliet_unicode_filenames() {
+        let tmp = build_joliet_iso("JOLIET_UNI");
+        let info = parse_iso(tmp.path()).unwrap();
+        let names: Vec<&str> = info.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(names.contains(&"/donn\u{00e9}es caf\u{00e9}.txt"));
+    }
+
+    #[test]
+    fn joliet_pvd_fallback_when_no_svd() {
+        // build_minimal_iso has no Joliet SVD — PVD should be used
+        let tmp = build_minimal_iso("NO_JOLIET", false);
+        let info = parse_iso(tmp.path()).unwrap();
+        let names: Vec<&str> = info.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(names.contains(&"/README.TXT"));
+    }
+
+    #[test]
+    fn decode_joliet_filename_strips_version() {
+        let encoded = encode_utf16be("readme.txt;1");
+        let decoded = decode_joliet_filename(&encoded);
+        assert_eq!(decoded, "readme.txt");
+    }
+
+    #[test]
+    fn decode_joliet_filename_no_version() {
+        let encoded = encode_utf16be("hello.txt");
+        let decoded = decode_joliet_filename(&encoded);
+        assert_eq!(decoded, "hello.txt");
+    }
+
+    #[test]
+    fn is_joliet_svd_level1() {
+        let mut buf = [0u8; SECTOR_SIZE as usize];
+        buf[88..91].copy_from_slice(JOLIET_ESCAPE_LEVEL1);
+        assert!(is_joliet_svd(&buf));
+    }
+
+    #[test]
+    fn is_joliet_svd_level3() {
+        let mut buf = [0u8; SECTOR_SIZE as usize];
+        buf[88..91].copy_from_slice(JOLIET_ESCAPE_LEVEL3);
+        assert!(is_joliet_svd(&buf));
+    }
+
+    #[test]
+    fn is_joliet_svd_negative() {
+        let buf = [0u8; SECTOR_SIZE as usize];
+        assert!(!is_joliet_svd(&buf));
+    }
+
+    #[test]
+    fn joliet_preserves_pvd_metadata() {
+        // Joliet only replaces the file listing, not the PVD's volume_id etc.
+        let tmp = build_joliet_iso("MY_VOL_ID");
+        let info = parse_iso(tmp.path()).unwrap();
+        assert_eq!(info.volume_id, "MY_VOL_ID");
     }
 }
