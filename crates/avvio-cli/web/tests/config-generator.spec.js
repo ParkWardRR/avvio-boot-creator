@@ -472,6 +472,183 @@ test.describe('API endpoints', () => {
   });
 });
 
+// ── Source browser ───────────────────────────────────────────
+
+test.describe('Source browser', () => {
+  test('browse all button opens source browser overlay', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await expect(page.getByTestId('source-browser')).toBeVisible();
+  });
+
+  test('source browser has search input', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await expect(page.getByTestId('browser-search')).toBeVisible();
+  });
+
+  test('source browser has category navigation', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await expect(page.locator('.category-nav')).toBeVisible();
+    await expect(page.locator('.cat-btn')).toHaveCount(12); // All + 11 categories
+  });
+
+  test('search filters sources', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browser-search').fill('rpi');
+    await expect(page.locator('.source-row')).toHaveCount(11); // 11 RPi OS variants
+  });
+
+  test('clicking a source in browser selects it and closes', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-arch').click();
+    await expect(page.getByTestId('source-browser')).not.toBeVisible();
+    const input = page.locator('#iso-path');
+    await expect(input).toHaveValue(/archlinux\.org/);
+  });
+
+  test('close button closes browser', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await expect(page.getByTestId('source-browser')).toBeVisible();
+    await page.getByTestId('browser-close').click();
+    await expect(page.getByTestId('source-browser')).not.toBeVisible();
+  });
+
+  test('browse more link in sources panel opens browser', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('sources-btn').click();
+    await page.getByTestId('browse-more-link').click();
+    await expect(page.getByTestId('source-browser')).toBeVisible();
+  });
+
+  test('browser shows RPi OS variants with model info', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browser-search').fill('RPi OS Lite (64');
+    const row = page.getByTestId('browse-rpi-trixie-arm64-lite');
+    await expect(row).toBeVisible();
+    await expect(row.locator('.source-models')).toContainText('Pi 5');
+  });
+});
+
+// ── RPi workflow ─────────────────────────────────────────────
+
+test.describe('RPi workflow', () => {
+  test('selecting RPi source switches to RPi workflow', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.getByTestId('rpi-options')).toBeVisible();
+  });
+
+  test('RPi workflow shows hostname field', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.getByTestId('rpi-hostname')).toBeVisible();
+    await expect(page.getByTestId('rpi-hostname')).toHaveValue('raspberrypi');
+  });
+
+  test('RPi SSH toggle works', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await page.getByTestId('rpi-ssh-toggle').click();
+    await expect(page.locator('label.radio:has-text("Password")')).toBeVisible();
+    await expect(page.locator('label.radio:has-text("Public key")')).toBeVisible();
+  });
+
+  test('RPi SSH key input appears when key auth selected', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await page.getByTestId('rpi-ssh-toggle').click();
+    await page.locator('label.radio:has-text("Public key")').click();
+    await expect(page.getByTestId('rpi-ssh-key-input')).toBeVisible();
+  });
+
+  test('RPi WiFi toggle shows SSID and password fields', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await page.getByTestId('rpi-wifi-toggle').click();
+    await expect(page.getByTestId('rpi-wifi-ssid')).toBeVisible();
+    await expect(page.getByTestId('rpi-wifi-password')).toBeVisible();
+    await expect(page.getByTestId('rpi-wifi-country')).toBeVisible();
+  });
+
+  test('RPi timezone and keyboard selectors present', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.getByTestId('rpi-timezone')).toBeVisible();
+    await expect(page.getByTestId('rpi-keyboard')).toBeVisible();
+  });
+
+  test('RPi config generates [rpi] TOML section', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    const preview = page.locator('.toml-preview');
+    await expect(preview).toContainText('[rpi]');
+    await expect(preview).toContainText('hostname = "raspberrypi"');
+    await expect(preview).toContainText('username = "pi"');
+    await expect(preview).toContainText('timezone = "UTC"');
+  });
+
+  test('RPi complete config flow generates full TOML', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+
+    // Set hostname
+    await page.getByTestId('rpi-hostname').fill('mypi');
+
+    // Enable SSH
+    await page.getByTestId('rpi-ssh-toggle').click();
+
+    // Set user/pass
+    await page.getByTestId('rpi-username').fill('admin');
+    await page.getByTestId('rpi-password').fill('secret123');
+
+    // Enable WiFi
+    await page.getByTestId('rpi-wifi-toggle').click();
+    await page.getByTestId('rpi-wifi-ssid').fill('MyNetwork');
+    await page.getByTestId('rpi-wifi-password').fill('wifipass');
+
+    // Set timezone
+    await page.getByTestId('rpi-timezone').selectOption('America/New_York');
+
+    const preview = page.locator('.toml-preview');
+    await expect(preview).toContainText('[rpi]');
+    await expect(preview).toContainText('hostname = "mypi"');
+    await expect(preview).toContainText('username = "admin"');
+    await expect(preview).toContainText('password = "secret123"');
+    await expect(preview).toContainText('ssh_enabled = true');
+    await expect(preview).toContainText('wifi_ssid = "MyNetwork"');
+    await expect(preview).toContainText('wifi_password = "wifipass"');
+    await expect(preview).toContainText('timezone = "America/New_York"');
+  });
+
+  test('RPi workflow hides partition scheme (not relevant for img writes)', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.getByTestId('scheme-gpt')).not.toBeVisible();
+  });
+
+  test('RPi workflow tag shows in options header', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.locator('.workflow-tag')).toContainText('Raspberry Pi');
+  });
+});
+
 // ── Full workflow integration ─────────────────────────────────
 
 test.describe('Full workflow', () => {

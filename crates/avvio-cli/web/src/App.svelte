@@ -16,13 +16,33 @@
     fetchDevices().then(d => { config.devices = d; }).catch(() => {});
   });
 
-  async function onSourceChange(path) {
+  async function onSourceChange(path, selectedSource) {
     config.source = { ...config.source, path };
     if (!path) {
       config.isoInfo = null;
       config.workflow = 'auto';
       return;
     }
+
+    if (selectedSource && selectedSource.os === 'rpi') {
+      config.isoInfo = null;
+      config.workflow = 'rpi';
+      config.rpiConfig = { ...config.rpiConfig, enabled: true };
+      config.options = { ...config.options, scheme: 'mbr' };
+      return;
+    }
+
+    if (path.startsWith('# RPi OS:')) {
+      const src = DOWNLOAD_SOURCES.find(s => s.os === 'rpi' && path.includes(s.label));
+      if (src) {
+        config.isoInfo = null;
+        config.workflow = 'rpi';
+        config.rpiConfig = { ...config.rpiConfig, enabled: true };
+        config.options = { ...config.options, scheme: 'mbr' };
+        return;
+      }
+    }
+
     const info = await fetchIsoInfo(path);
     config.isoInfo = info;
     if (info) {

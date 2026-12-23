@@ -32,7 +32,7 @@
   });
 
   let workflowLabel = $derived(() => {
-    return { win11: 'Windows 11', windows: 'Windows', linux: 'Linux', other: 'Custom', auto: 'Auto-detect' }[workflow] || workflow;
+    return { win11: 'Windows 11', windows: 'Windows', linux: 'Linux', rpi: 'Raspberry Pi', other: 'Custom', auto: 'Auto-detect' }[workflow] || workflow;
   });
 
   let recommendations = $derived(() => {

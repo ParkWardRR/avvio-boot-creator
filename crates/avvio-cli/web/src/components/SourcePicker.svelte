@@ -1,13 +1,20 @@
 <script>
   import { DOWNLOAD_SOURCES } from '../lib/stores.svelte.js';
+  import SourceBrowser from './SourceBrowser.svelte';
 
   let { config, onSourceChange, onScanDownloads } = $props();
   let showSources = $state(false);
+  let showBrowser = $state(false);
+
+  let commonSources = $derived(DOWNLOAD_SOURCES.filter(s => s.common));
 
   function selectSource(src) {
     showSources = false;
+    showBrowser = false;
     if (src.edition) {
       onSourceChange(`# Download with: avvio download --edition ${src.edition} --lang ${src.lang} --arch ${src.arch}`);
+    } else if (src.os === 'rpi') {
+      onSourceChange(`# RPi OS: ${src.label} — download from: ${src.url}`, src);
     } else {
       onSourceChange(`# Download from: ${src.url}`);
     }
@@ -22,7 +29,7 @@
     if (!p) return '';
     if (p.startsWith('#')) return 'info';
     if (p.endsWith('.iso')) return 'iso';
-    if (p.endsWith('.img') || p.endsWith('.raw')) return 'img';
+    if (p.endsWith('.img') || p.endsWith('.raw') || p.endsWith('.img.xz')) return 'img';
     return '';
   });
 
@@ -37,7 +44,7 @@
 <section class="card" data-testid="source-picker">
   <div class="card-header">
     <h2>Source</h2>
-    <span class="helper">Supports .iso, .img, .raw files</span>
+    <span class="helper">Supports .iso, .img, .raw, .img.xz files</span>
   </div>
 
   <div class="field">
@@ -76,6 +83,10 @@
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1L2 4v5c0 3.3 2.6 5.5 6 7 3.4-1.5 6-3.7 6-7V4L8 1zm0 1.2l5 2.5v4.8c0 2.6-2.1 4.4-5 5.8-2.9-1.4-5-3.2-5-5.8V4.7l5-2.5z"/></svg>
       {showSources ? 'Hide sources' : 'Download sources'}
     </button>
+    <button class="btn-browse" data-testid="browse-btn" onclick={() => showBrowser = true}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M6.5 1A5.5 5.5 0 0112 6.5c0 1.3-.5 2.5-1.2 3.4l4.4 4.3-.7.7-4.4-4.3A5.5 5.5 0 116.5 1zm0 1a4.5 4.5 0 100 9 4.5 4.5 0 000-9z"/></svg>
+      Browse all ({DOWNLOAD_SOURCES.length})
+    </button>
   </div>
 
   {#if config.source.scannedFiles.length > 0}
@@ -98,16 +109,16 @@
 
   {#if showSources}
     <div class="sources" data-testid="download-sources">
-      <span class="label-sm">Common sources — click to populate the download command:</span>
+      <span class="label-sm">Popular sources — click to populate the download command:</span>
       <div class="source-grid">
-        {#each DOWNLOAD_SOURCES as src}
+        {#each commonSources as src}
           <button class="source-chip" onclick={() => selectSource(src)}
-            class:windows={src.os === 'windows'} class:linux={src.os === 'linux'}
+            class:windows={src.os === 'windows'} class:linux={src.os === 'linux'} class:rpi={src.os === 'rpi'}
             title={src.hint}
             data-testid={`source-${src.id}`}
           >
             <span class="source-os-badge">
-              {src.os === 'windows' ? 'Win' : 'Linux'}
+              {src.os === 'windows' ? 'Win' : src.os === 'rpi' ? 'RPi' : 'Linux'}
             </span>
             <span class="source-label">
               {src.label}
@@ -118,9 +129,16 @@
           </button>
         {/each}
       </div>
+      <button class="browse-link" onclick={() => { showSources = false; showBrowser = true; }} data-testid="browse-more-link">
+        Browse all {DOWNLOAD_SOURCES.length} sources including {DOWNLOAD_SOURCES.filter(s => s.os === 'rpi').length} RPi OS variants →
+      </button>
     </div>
   {/if}
 </section>
+
+{#if showBrowser}
+  <SourceBrowser onSelect={selectSource} onClose={() => showBrowser = false} />
+{/if}
 
 <style>
   .card {
@@ -184,7 +202,7 @@
     gap: var(--spacing-03);
     flex-wrap: wrap;
   }
-  .btn-secondary {
+  .btn-secondary, .btn-browse {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -194,8 +212,13 @@
     border-radius: var(--radius-sm);
     font-size: 0.8125rem;
   }
-  .btn-secondary:hover { background: var(--cds-layer-hover); }
+  .btn-secondary:hover, .btn-browse:hover { background: var(--cds-layer-hover); }
   .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-browse {
+    background: var(--cds-button-primary);
+    color: var(--cds-text-on-color);
+  }
+  .btn-browse:hover { background: var(--cds-button-primary-hover); }
   .scanned, .sources { margin-top: var(--spacing-04); }
   .label-sm {
     display: block;
@@ -249,6 +272,7 @@
   .source-chip:hover { background: var(--cds-background-hover); }
   .source-chip.windows { border-left-color: #4589ff; }
   .source-chip.linux { border-left-color: #42be65; }
+  .source-chip.rpi { border-left-color: #c51a4a; }
   .source-os-badge {
     font-size: 0.625rem;
     font-weight: 600;
@@ -268,4 +292,14 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
+  .browse-link {
+    display: block;
+    margin-top: var(--spacing-03);
+    font-size: 0.75rem;
+    color: var(--cds-link-primary);
+    background: none;
+    padding: 0;
+    text-align: left;
+  }
+  .browse-link:hover { text-decoration: underline; }
 </style>

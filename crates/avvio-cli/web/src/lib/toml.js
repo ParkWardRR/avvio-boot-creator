@@ -27,6 +27,34 @@ export function generateToml(config) {
     lines.push(`force = true`);
   }
 
+  if (config.workflow === 'rpi' && config.rpiConfig.enabled) {
+    lines.push('');
+    lines.push('[rpi]');
+    lines.push(`hostname = "${escape(config.rpiConfig.hostname || 'raspberrypi')}"`);
+    lines.push(`username = "${escape(config.rpiConfig.username || 'pi')}"`);
+    if (config.rpiConfig.password) {
+      lines.push(`password = "${escape(config.rpiConfig.password)}"`);
+    }
+
+    if (config.rpiConfig.ssh_enabled) {
+      lines.push(`ssh_enabled = true`);
+      lines.push(`ssh_auth = "${config.rpiConfig.ssh_auth}"`);
+      if (config.rpiConfig.ssh_auth === 'key' && config.rpiConfig.ssh_key) {
+        lines.push(`ssh_key = "${escape(config.rpiConfig.ssh_key)}"`);
+      }
+    }
+
+    if (config.rpiConfig.wifi_enabled) {
+      lines.push(`wifi_ssid = "${escape(config.rpiConfig.wifi_ssid)}"`);
+      lines.push(`wifi_password = "${escape(config.rpiConfig.wifi_password)}"`);
+      lines.push(`wifi_country = "${config.rpiConfig.wifi_country}"`);
+    }
+
+    lines.push(`timezone = "${config.rpiConfig.timezone}"`);
+    lines.push(`keyboard_layout = "${config.rpiConfig.keyboard_layout}"`);
+    lines.push(`locale = "${config.rpiConfig.locale}"`);
+  }
+
   return lines.join('\n') + '\n';
 }
 
