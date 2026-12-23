@@ -324,27 +324,27 @@ fn cli_info_windows_iso() {
 }
 
 #[test]
-fn cli_plan_command() {
-    let tmp = IsoBuilder::new("PLAN_TEST")
+fn cli_layout_command() {
+    let tmp = IsoBuilder::new("LAYOUT_TEST")
         .file("/bootmgr", 400_000)
         .file("/efi/boot/bootx64.efi", 100_000)
         .file("/sources/install.wim", 100_000)
         .build();
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_avvio"))
-        .args(["plan", tmp.path().to_str().unwrap(), "--scheme", "gpt"])
+        .args(["layout", tmp.path().to_str().unwrap(), "--scheme", "gpt"])
         .output()
         .expect("failed to run avvio");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "avvio plan failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(output.status.success(), "avvio layout failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(stdout.contains("GPT"));
     assert!(stdout.contains("EFI System Partition"));
     assert!(stdout.contains("File copy"));
 }
 
 #[test]
-fn cli_plan_mbr() {
+fn cli_layout_mbr() {
     let tmp = IsoBuilder::new("MBR_TEST")
         .file("/bootmgr", 400_000)
         .file("/efi/boot/bootx64.efi", 100_000)
@@ -352,7 +352,7 @@ fn cli_plan_mbr() {
         .build();
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_avvio"))
-        .args(["plan", tmp.path().to_str().unwrap(), "--scheme", "mbr"])
+        .args(["layout", tmp.path().to_str().unwrap(), "--scheme", "mbr"])
         .output()
         .expect("failed to run avvio");
 
@@ -677,15 +677,15 @@ fn cli_info_json_output() {
 }
 
 #[test]
-fn cli_plan_json_output() {
-    let tmp = IsoBuilder::new("PLAN_JSON")
+fn cli_layout_json_output() {
+    let tmp = IsoBuilder::new("LAYOUT_JSON")
         .file("/bootmgr", 100_000)
         .file("/efi/boot/bootx64.efi", 50_000)
         .file("/sources/install.wim", 100_000)
         .build();
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_avvio"))
-        .args(["plan", tmp.path().to_str().unwrap(), "--scheme", "gpt", "--json"])
+        .args(["layout", tmp.path().to_str().unwrap(), "--scheme", "gpt", "--json"])
         .output()
         .expect("failed to run avvio");
 
@@ -799,7 +799,7 @@ fn cli_benchmark_reports_correct_backend() {
 // ============================================================
 
 #[test]
-fn cli_multiboot_plan_multiple_isos() {
+fn cli_multiboot_layout_multiple_isos() {
     let tmp_dir = tempfile::tempdir().unwrap();
 
     // Create some synthetic ISOs
@@ -817,13 +817,13 @@ fn cli_multiboot_plan_multiple_isos() {
     std::fs::copy(iso2.path(), tmp_dir.path().join("fedora.iso")).unwrap();
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_avvio"))
-        .args(["multiboot", "plan", "--iso-dir", tmp_dir.path().to_str().unwrap()])
+        .args(["multiboot", "layout", "--iso-dir", tmp_dir.path().to_str().unwrap()])
         .output()
         .expect("failed to run avvio");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "multiboot plan failed: {}\n{}", stdout, String::from_utf8_lossy(&output.stderr));
-    assert!(stdout.contains("Multi-boot plan"));
+    assert!(output.status.success(), "multiboot layout failed: {}\n{}", stdout, String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("Multi-boot layout"));
     assert!(stdout.contains("2 files"));
 }
 
@@ -1357,10 +1357,10 @@ fn real_iso_winserver2025_cli_info() {
 }
 
 #[test]
-fn real_iso_winserver2025_cli_plan_gpt() {
+fn real_iso_winserver2025_cli_layout_gpt() {
     let Some(path) = real_iso_path("WindowsServer2025_Eval_x64.iso") else { return };
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_avvio"))
-        .args(["plan", path.to_str().unwrap(), "--scheme", "gpt"])
+        .args(["layout", path.to_str().unwrap(), "--scheme", "gpt"])
         .output()
         .expect("failed to run avvio");
     let stdout = String::from_utf8_lossy(&output.stdout);

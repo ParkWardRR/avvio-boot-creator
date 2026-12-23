@@ -12,7 +12,7 @@ Core features are **complete** — 559 Rust tests across all crates, tested with
 - [x] Partition plan generator (input: ISO type + target scheme -> output: partition table, filesystem types, sizes)
 - [x] Win11 ISO detection (look for `sources/install.wim`, check Windows version metadata)
 - [x] `avvio info <iso>` -- print ISO type, detected OS, recommended partition scheme
-- [x] `avvio plan <iso> --scheme gpt` -- print proposed partition layout without touching a disk
+- [x] `avvio layout <iso> --scheme gpt` -- show partition layout without touching a disk
 
 ### Disk I/O and formatting
 

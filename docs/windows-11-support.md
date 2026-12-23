@@ -113,11 +113,11 @@ The UEFI firmware boots from the FAT32 ESP, the UEFI:NTFS driver provides NTFS r
 ### Preview a plan before writing
 
 ```sh
-# See WIM split plan
-avvio plan win11.iso --scheme mbr --drive-size-gb 16
+# See WIM split layout
+avvio layout win11.iso --scheme mbr --drive-size-gb 16
 
-# See UEFI:NTFS dual-partition plan
-avvio plan win11.iso --scheme gpt --drive-size-gb 16
+# See UEFI:NTFS dual-partition layout
+avvio layout win11.iso --scheme gpt --drive-size-gb 16
 ```
 
 ---
@@ -345,10 +345,10 @@ sudo avvio write win11.iso /dev/sdX --scheme gpt --win11-bypass
 
 ```sh
 # Show what would happen without writing
-avvio plan win11.iso --scheme gpt --drive-size-gb 32
+avvio layout win11.iso --scheme gpt --drive-size-gb 32
 
 # JSON output for scripting
-avvio plan win11.iso --scheme gpt --drive-size-gb 32 --json
+avvio layout win11.iso --scheme gpt --drive-size-gb 32 --json
 ```
 
 ### Verify before writing

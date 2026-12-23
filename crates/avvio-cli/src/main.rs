@@ -95,7 +95,7 @@ enum Commands {
     Apply {
         /// Path to avvio.toml config file
         config: PathBuf,
-        /// Validate and show plan without writing
+        /// Validate and show layout without writing
         #[arg(long)]
         dry_run: bool,
         /// Show detailed output during execution
@@ -115,8 +115,8 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Print proposed partition layout without touching a disk
-    Plan {
+    /// Show partition layout for an ISO (read-only, no disk changes)
+    Layout {
         /// Path to an ISO file
         iso: PathBuf,
         /// Partition scheme (gpt or mbr)
@@ -263,8 +263,8 @@ enum ConfigAction {
 
 #[derive(clap::Subcommand)]
 enum MultibootAction {
-    /// Plan a multi-boot layout for the given ISOs
-    Plan {
+    /// Show multi-boot partition layout for the given ISOs
+    Layout {
         /// Directory containing ISO files
         #[arg(long)]
         iso_dir: PathBuf,
@@ -301,12 +301,12 @@ fn main() {
         Commands::Apply { config, dry_run, verbose } => cmd_apply(&config, dry_run, verbose),
         Commands::Config { action } => cmd_config(action),
         Commands::Info { iso, json } => cmd_info(&iso, json),
-        Commands::Plan {
+        Commands::Layout {
             iso,
             scheme,
             drive_size_gb,
             json,
-        } => cmd_plan(&iso, &scheme, drive_size_gb, json),
+        } => cmd_layout(&iso, &scheme, drive_size_gb, json),
         Commands::Devices { json } => cmd_devices(json),
         Commands::Write {
             iso,
@@ -545,7 +545,7 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         std::process::exit(1);
     }
 
-    // ── Resolve and display plan ──────────────────────────────
+    // ── Resolve and display layout ─────────────────────────────
     let iso_path = PathBuf::from(&cfg.source.path);
     let target_path = PathBuf::from(&cfg.target.path);
 
@@ -634,7 +634,7 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         println!("  force:      enabled (safety checks bypassed)");
     }
 
-    // ── Verbose: show partition plan ──────────────────────────
+    // ── Verbose: show partition layout ─────────────────────────
     if verbose {
         let drive_size = if is_image {
             cfg.target.size_gb.unwrap_or(16) * 1024 * 1024 * 1024
@@ -644,7 +644,7 @@ fn cmd_apply(config_path: &Path, dry_run: bool, verbose: bool) {
         match plan_partitions(&info, scheme, drive_size) {
             Ok(plan) => {
                 println!();
-                println!("  partition plan:");
+                println!("  partition layout:");
                 println!("  write mode: {}", plan.write_mode);
                 if plan.needs_wim_split {
                     println!("  WIM split:  required (install.wim > 4 GB on FAT32)");
@@ -1321,7 +1321,7 @@ fn cmd_info(path: &PathBuf, json: bool) {
     }
 }
 
-fn cmd_plan(path: &PathBuf, scheme_str: &str, drive_size_gb: u64, json: bool) {
+fn cmd_layout(path: &PathBuf, scheme_str: &str, drive_size_gb: u64, json: bool) {
     let scheme = match scheme_str.to_ascii_lowercase().as_str() {
         "gpt" => PartitionScheme::Gpt,
         "mbr" => PartitionScheme::Mbr,
@@ -1869,7 +1869,7 @@ fn deterministic_guid(seed: u32) -> [u8; 16] {
 
 fn cmd_multiboot(action: MultibootAction) {
     match action {
-        MultibootAction::Plan {
+        MultibootAction::Layout {
             iso_dir,
             scheme,
             json,
@@ -1909,7 +1909,7 @@ fn cmd_multiboot(action: MultibootAction) {
                 return;
             }
 
-            println!("Multi-boot plan:");
+            println!("Multi-boot layout:");
             println!("  ISOs: {} files ({:.1} GB total)",
                 isos.len(),
                 total_iso_size(&isos) as f64 / (1024.0 * 1024.0 * 1024.0),

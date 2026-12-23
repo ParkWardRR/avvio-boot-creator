@@ -99,9 +99,9 @@ Generate TOML config files via a browser-based UI built with Svelte 5 + IBM Carb
 
 ![avvio info](docs/screenshots/cli-info.png)
 
-**`avvio plan`** -- Partition layout
+**`avvio layout`** -- Partition layout
 
-![avvio plan](docs/screenshots/cli-plan.png)
+![avvio layout](docs/screenshots/cli-plan.png)
 
 **`avvio verify`** -- SHA-256 checksum (NEON SHA2 backend on Apple Silicon)
 
@@ -119,8 +119,8 @@ cargo build --release
 avvio info win11.iso
 avvio info alpine.iso --json
 
-# Plan partition layout
-avvio plan win11.iso --scheme gpt --drive-size-gb 32
+# Show partition layout
+avvio layout win11.iso --scheme gpt --drive-size-gb 32
 
 # List USB devices
 avvio devices
@@ -223,7 +223,7 @@ avvio/
 
 ## ISO Compatibility
 
-Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio plan`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
+Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio layout`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
 
 | ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
 |---|---|---|---|---|---|---|---|

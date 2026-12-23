@@ -17,7 +17,7 @@ cargo bench -p avvio-simd
 
 ## ISO compatibility matrix
 
-Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio plan`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
+Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio layout`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
 
 | ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
 |---|---|---|---|---|---|---|---|
