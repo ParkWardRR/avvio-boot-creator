@@ -77,7 +77,8 @@ Avvio brings all three models to Linux and macOS:
 | **Ctrl-C safe** | Cooperative cancel | -- | -- | Cooperative signal at every phase boundary |
 | | | | | |
 | **GUI** | Yes | Yes (web) | Yes (Electron) | Web config generator (Svelte 5 + IBM Carbon) |
-| **CLI** | `rufus -i` | Yes | -- | 13 subcommands, `--json` for scripting |
+| **CLI** | `rufus -i` | Yes | -- | 14 subcommands, `--json` for scripting |
+| **MCP server** | -- | -- | -- | Built-in Model Context Protocol for AI agents |
 | **Config file** | -- | -- | -- | TOML (generate via web UI, apply via CLI) |
 | **Download catalog** | -- | -- | -- | 49 sources (Windows, Linux, RPi OS) across 11 categories |
 
@@ -222,7 +223,8 @@ avvio/
 │   │                           SIMD block copy (non-temporal stores),
 │   │                           criterion benchmarks
 │   └── avvio-cli/              CLI: info, layout, devices, write, verify, download,
-│                               apply, config, benchmark, multi-boot, safety, test-boot
+│                               apply, config, benchmark, multi-boot, safety,
+│                               test-boot, mcp (Model Context Protocol server)
 ├── crates/avvio-cli/web/       Svelte 5 + IBM Carbon web config generator
 │                               91 Playwright tests, embedded via include_str!
 └── docs/
@@ -242,7 +244,7 @@ avvio/
 | `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
 | `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 13 subcommands, TOML config system, embedded web config generator with 49 download sources |
+| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 14 subcommands, TOML config system, embedded web config generator, MCP server |
 
 ## ISO Compatibility
 
@@ -374,6 +376,31 @@ Create installer disk images for any hypervisor -- not just USB drives.
 | VirtualBox | .vhd / .vmdk | Native | Accepts both |
 
 VHD and VMDK are written natively in pure Rust (no external tools). QCOW2 and VHDX shell out to `qemu-img` when available; if not, avvio writes a raw image and prints the conversion command.
+
+## MCP Server (AI Agent Integration)
+
+Avvio includes a built-in [Model Context Protocol](https://modelcontextprotocol.io/) server, making it callable from AI agents like Claude Desktop, Cursor, and other MCP clients.
+
+```sh
+# Run as an MCP server over stdio
+avvio mcp
+```
+
+**Available tools:** `info` (ISO analysis), `layout` (partition preview), `devices` (USB enumeration), `verify` (SHA-256 checksum), `benchmark` (SIMD performance), `safety` (drive risk assessment).
+
+**Claude Desktop config** (`claude_desktop_config.json`):
+```json
+{
+  "mcpServers": {
+    "avvio": {
+      "command": "avvio",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+This lets AI agents analyze ISOs, preview partition layouts, verify checksums, and assess drive safety — all through natural language. Write operations are intentionally excluded from MCP for safety.
 
 ## Secure Boot
 

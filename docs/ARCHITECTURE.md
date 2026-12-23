@@ -14,7 +14,7 @@ avvio/                          Pure Rust
 │   │                           SIMD block copy (non-temporal stores),
 │   │                           criterion benchmarks
 │   └── avvio-cli/              CLI: info, layout, devices, write, verify, download,
-│       │                       apply, config, benchmark, multi-boot, safety, test-boot
+│       │                       apply, config, benchmark, multi-boot, safety, test-boot, mcp
 │       └── web/                Svelte 5 + IBM Carbon web config generator (91 Playwright tests)
 ├── docs/
 │   ├── windows-11-support.md   Windows 11 technical reference
@@ -31,7 +31,7 @@ avvio/                          Pure Rust
 | `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
 | `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 13 subcommands, TOML config system, embedded web config generator with 49 download sources |
+| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 14 subcommands, TOML config system, embedded web config generator with 49 download sources, MCP server |
 
 ## Platform matrix
 

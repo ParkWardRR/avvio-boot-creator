@@ -66,7 +66,7 @@ Current state and planned development for avvio.
 - [x] `avvio apply config.toml` -- validate and execute config
 - [x] `--dry-run` and `--verbose` flags for safe validation
 
-### CLI (13 subcommands)
+### CLI (14 subcommands)
 - [x] `info` -- ISO analysis with OS detection
 - [x] `layout` -- partition layout preview (read-only)
 - [x] `devices` -- USB device enumeration
@@ -79,7 +79,15 @@ Current state and planned development for avvio.
 - [x] `test-boot` -- QEMU/KVM headless boot testing
 - [x] `apply` -- TOML config execution
 - [x] `config` -- config generation and web UI
+- [x] `mcp` -- Model Context Protocol server for AI agents
 - [x] `--json` output for all inspection commands
+
+### AI agent integration
+- [x] MCP server (`avvio mcp`) with 6 tools: info, layout, devices, verify, benchmark, safety
+- [x] `AGENTS.md` -- instructions for AI coding agents (Claude Code, Cursor, Copilot, Gemini, Codex)
+- [x] `llms.txt` -- project summary for LLM consumption
+- [x] `.github/copilot-instructions.md` -- GitHub Copilot project context
+- [x] `.cursor/rules/avvio.mdc` -- Cursor project rules
 
 ### Testing
 - [x] 559 Rust unit and integration tests (avvio-core 338, avvio-cli 87, avvio-platform 73, avvio-simd 61)

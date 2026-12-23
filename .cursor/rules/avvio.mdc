@@ -1,0 +1,42 @@
+---
+description: Avvio project conventions and architecture
+globs: ["**/*.rs", "**/*.svelte", "**/*.js", "**/*.toml"]
+---
+
+# Avvio — Cursor Rules
+
+## Project
+
+Cross-platform bootable USB creator. Pure Rust workspace with 4 crates + Svelte 5 web config generator.
+
+## Build & Test
+
+```sh
+cargo build --release
+cargo test --workspace
+cd crates/avvio-cli/web && npx playwright test
+```
+
+## Crate Boundaries
+
+- `avvio-core` — All platform-independent logic. ISO parsing, partitioning, extraction, Win11 bypass, VM image writers. No `unsafe`, no platform-specific code.
+- `avvio-platform` — Linux sysfs and macOS diskutil device enumeration, raw disk I/O, NTFS formatting, drive safety model. All platform-specific code goes here.
+- `avvio-simd` — SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2) and SIMD block copy. Only crate with `unsafe` (SIMD intrinsics). Every backend has a scalar fallback.
+- `avvio-cli` — CLI binary with 13 subcommands, TOML config system, embedded web UI.
+
+## Web Config Generator
+
+- Source: `crates/avvio-cli/web/src/` (Svelte 5 + IBM Carbon design system)
+- Build: `npm run build` → `dist/index.html`
+- Embedded: `include_str!("web/dist/index.html")` in the Rust binary
+- Tests: 91 Playwright tests in `crates/avvio-cli/web/tests/`
+- 49 download sources defined in `stores.svelte.js`
+
+## Conventions
+
+- Rust 1.75+, 2021 edition
+- Unit tests colocated with source (`#[cfg(test)] mod tests`)
+- `--json` flag on all inspection commands
+- Cooperative Ctrl-C: signal checked at phase boundaries
+- Drive safety: Safe / Caution / Dangerous risk levels before writes
+- CLI command is `avvio layout` (not `plan` — renamed)

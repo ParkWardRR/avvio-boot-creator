@@ -28,7 +28,7 @@
 | **Ctrl-C safe** | Cooperative cancel macro | — | Cooperative signal at every write phase boundary |
 | | | | |
 | **GUI** | Yes | Yes (web-based) | Web config generator (Svelte 5 + IBM Carbon) |
-| **CLI** | Yes (`rufus -i`) | Yes | Yes (13 subcommands, `--json` for scripting) |
+| **CLI** | Yes (`rufus -i`) | Yes | Yes (14 subcommands, `--json` for scripting) |
 | **Config system** | — | — | TOML configs + web config generator |
 | **Download catalog** | — | — | 49 sources (Windows, Linux, RPi OS) across 11 categories |
 

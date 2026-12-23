@@ -214,6 +214,8 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Run as an MCP (Model Context Protocol) server over stdio
+    Mcp,
     /// Boot-test an ISO or disk image in QEMU/KVM (headless)
     TestBoot {
         /// Path to an ISO file or disk image (VHD, QCOW2, VMDK, raw)
@@ -328,6 +330,7 @@ fn main() {
             list_languages,
             list_editions,
         } => cmd_download(&edition, &lang, &arch, &output, list_languages, list_editions),
+        Commands::Mcp => cmd_mcp(),
         Commands::Multiboot { action } => cmd_multiboot(action),
         Commands::Safety { device, iso, json } => cmd_safety(&device, iso.as_deref(), json),
         Commands::TestBoot {
@@ -2310,4 +2313,342 @@ fn cmd_test_boot(
     if !boot_success {
         std::process::exit(1);
     }
+}
+
+// ── MCP (Model Context Protocol) server ──────────────────────
+
+fn cmd_mcp() {
+    use std::io::{self, BufRead, Write as IoWrite};
+
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let request: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(e) => {
+                let err = mcp_error(serde_json::Value::Null, -32700, &format!("Parse error: {e}"));
+                let mut out = stdout.lock();
+                let _ = serde_json::to_writer(&mut out, &err);
+                let _ = writeln!(out);
+                let _ = out.flush();
+                continue;
+            }
+        };
+
+        let id = request.get("id").cloned().unwrap_or(serde_json::Value::Null);
+        let method = request.get("method").and_then(|m| m.as_str()).unwrap_or("");
+
+        let response = match method {
+            "initialize" => mcp_initialize(id),
+            "tools/list" => mcp_tools_list(id),
+            "tools/call" => mcp_tools_call(id, &request),
+            "notifications/initialized" | "notifications/cancelled" => continue,
+            _ => mcp_error(id, -32601, &format!("Method not found: {method}")),
+        };
+
+        let mut out = stdout.lock();
+        let _ = serde_json::to_writer(&mut out, &response);
+        let _ = writeln!(out);
+        let _ = out.flush();
+    }
+}
+
+fn mcp_error(id: serde_json::Value, code: i64, message: &str) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": { "code": code, "message": message }
+    })
+}
+
+fn mcp_initialize(id: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {
+                "tools": {}
+            },
+            "serverInfo": {
+                "name": "avvio",
+                "version": env!("CARGO_PKG_VERSION")
+            }
+        }
+    })
+}
+
+fn mcp_tools_list(id: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "tools": [
+                {
+                    "name": "info",
+                    "description": "Analyze an ISO or image file — returns type, OS detection, boot mode, hybrid status, and file count",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "path": { "type": "string", "description": "Path to ISO or image file" }
+                        },
+                        "required": ["path"]
+                    }
+                },
+                {
+                    "name": "layout",
+                    "description": "Show partition layout for an ISO — read-only preview, no disk changes",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "path": { "type": "string", "description": "Path to ISO file" },
+                            "scheme": { "type": "string", "enum": ["gpt", "mbr"], "default": "gpt", "description": "Partition scheme" },
+                            "drive_size_gb": { "type": "integer", "default": 16, "description": "Assumed drive size in GB" }
+                        },
+                        "required": ["path"]
+                    }
+                },
+                {
+                    "name": "devices",
+                    "description": "List removable USB devices connected to this system",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {}
+                    }
+                },
+                {
+                    "name": "verify",
+                    "description": "Verify an ISO's SHA-256 checksum using SIMD-accelerated hashing",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "path": { "type": "string", "description": "Path to ISO file" },
+                            "sha256": { "type": "string", "description": "Expected SHA-256 hex digest" }
+                        },
+                        "required": ["path", "sha256"]
+                    }
+                },
+                {
+                    "name": "benchmark",
+                    "description": "Run SHA-256 and block-copy benchmarks across all SIMD backends",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "size_mb": { "type": "integer", "default": 100, "description": "Data size in MB" }
+                        }
+                    }
+                },
+                {
+                    "name": "safety",
+                    "description": "Assess drive safety before writing — returns risk level (Safe/Caution/Dangerous)",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "device": { "type": "string", "description": "Target device path (e.g. /dev/sdb)" },
+                            "iso": { "type": "string", "description": "Optional ISO path for size comparison" }
+                        },
+                        "required": ["device"]
+                    }
+                }
+            ]
+        }
+    })
+}
+
+fn mcp_tools_call(id: serde_json::Value, request: &serde_json::Value) -> serde_json::Value {
+    let params = request.get("params").cloned().unwrap_or(serde_json::json!({}));
+    let tool_name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+    let args = params.get("arguments").cloned().unwrap_or(serde_json::json!({}));
+
+    let result = match tool_name {
+        "info" => mcp_tool_info(&args),
+        "layout" => mcp_tool_layout(&args),
+        "devices" => mcp_tool_devices(),
+        "verify" => mcp_tool_verify(&args),
+        "benchmark" => mcp_tool_benchmark(&args),
+        "safety" => mcp_tool_safety(&args),
+        _ => Err(format!("Unknown tool: {tool_name}")),
+    };
+
+    match result {
+        Ok(content) => serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "content": [{ "type": "text", "text": content }]
+            }
+        }),
+        Err(e) => serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "content": [{ "type": "text", "text": e }],
+                "isError": true
+            }
+        }),
+    }
+}
+
+fn mcp_tool_info(args: &serde_json::Value) -> Result<String, String> {
+    let path = args.get("path").and_then(|p| p.as_str())
+        .ok_or("Missing required argument: path")?;
+    let path = Path::new(path);
+
+    let parsed = parse_iso(path).map_err(|e| format!("Failed to parse ISO: {e}"))?;
+    let total_bytes: u64 = parsed.files.iter().map(|f| f.size).sum();
+
+    let info = serde_json::json!({
+        "volume_id": parsed.volume_id.trim(),
+        "is_hybrid": parsed.is_hybrid,
+        "boot_type": format!("{:?}", parsed.boot_type),
+        "efi_arch": parsed.efi_arch.as_ref().map(|a| format!("{a:?}")),
+        "os_detect": format!("{:?}", parsed.os_detect),
+        "total_files": parsed.files.len(),
+        "total_size_bytes": total_bytes,
+    });
+
+    serde_json::to_string_pretty(&info).map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_layout(args: &serde_json::Value) -> Result<String, String> {
+    let path = args.get("path").and_then(|p| p.as_str())
+        .ok_or("Missing required argument: path")?;
+    let scheme_str = args.get("scheme").and_then(|s| s.as_str()).unwrap_or("gpt");
+    let drive_size_gb = args.get("drive_size_gb").and_then(|d| d.as_u64()).unwrap_or(16);
+    let path = Path::new(path);
+
+    let scheme = match scheme_str {
+        "mbr" => PartitionScheme::Mbr,
+        _ => PartitionScheme::Gpt,
+    };
+
+    let parsed = parse_iso(path).map_err(|e| format!("Failed to parse ISO: {e}"))?;
+    let drive_bytes = drive_size_gb * 1_073_741_824;
+    let plan = plan_partitions(&parsed, scheme, drive_bytes)
+        .map_err(|e| format!("Failed to plan partitions: {e}"))?;
+
+    let parts_json: Vec<serde_json::Value> = plan.partitions.iter().enumerate().map(|(i, p)| {
+        serde_json::json!({
+            "index": i,
+            "label": p.label,
+            "filesystem": format!("{:?}", p.filesystem),
+            "size": format!("{:?}", p.size),
+            "partition_type": format!("{:?}", p.partition_type),
+            "bootable": p.bootable,
+        })
+    }).collect();
+
+    let layout = serde_json::json!({
+        "scheme": scheme_str,
+        "drive_size_gb": drive_size_gb,
+        "write_mode": format!("{:?}", plan.write_mode),
+        "partitions": parts_json,
+    });
+
+    serde_json::to_string_pretty(&layout).map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_devices() -> Result<String, String> {
+    let devices = list_removable_devices().map_err(|e| format!("Failed to list devices: {e}"))?;
+
+    let devs_json: Vec<serde_json::Value> = devices.iter().map(|d| {
+        serde_json::json!({
+            "path": d.path,
+            "vendor": d.vendor,
+            "model": d.model,
+            "size": d.size,
+            "removable": d.removable,
+        })
+    }).collect();
+
+    serde_json::to_string_pretty(&devs_json).map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_verify(args: &serde_json::Value) -> Result<String, String> {
+    let path = args.get("path").and_then(|p| p.as_str())
+        .ok_or("Missing required argument: path")?;
+    let expected = args.get("sha256").and_then(|s| s.as_str())
+        .ok_or("Missing required argument: sha256")?;
+
+    let mut file = std::fs::File::open(path).map_err(|e| format!("Cannot open {path}: {e}"))?;
+    let mut hasher = avvio_simd::Sha256::new();
+    let mut buf = vec![0u8; 1_048_576];
+    loop {
+        use std::io::Read;
+        let n = file.read(&mut buf).map_err(|e| format!("Read error: {e}"))?;
+        if n == 0 { break; }
+        hasher.update(&buf[..n]);
+    }
+    let digest = hasher.finalize();
+    let hex = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let matches = hex.eq_ignore_ascii_case(expected);
+
+    let result = serde_json::json!({
+        "path": path,
+        "computed_sha256": hex,
+        "expected_sha256": expected,
+        "match": matches,
+    });
+
+    serde_json::to_string_pretty(&result).map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_benchmark(args: &serde_json::Value) -> Result<String, String> {
+    let size_mb = args.get("size_mb").and_then(|s| s.as_u64()).unwrap_or(100);
+
+    let size_bytes = size_mb as usize * 1_048_576;
+    let data = vec![0xABu8; size_bytes];
+
+    let mut results = serde_json::Map::new();
+    results.insert("size_mb".into(), serde_json::json!(size_mb));
+
+    // SHA-256 scalar
+    let start = std::time::Instant::now();
+    let _ = avvio_simd::scalar::sha256(&data);
+    let scalar_ms = start.elapsed().as_millis();
+    let scalar_mbs = size_mb as f64 / (scalar_ms as f64 / 1000.0);
+
+    results.insert("sha256_scalar_ms".into(), serde_json::json!(scalar_ms));
+    results.insert("sha256_scalar_mbs".into(), serde_json::json!(scalar_mbs as u64));
+
+    // Best backend
+    let start = std::time::Instant::now();
+    let _ = avvio_simd::sha256(&data);
+    let auto_ms = start.elapsed().as_millis();
+    let auto_mbs = size_mb as f64 / (auto_ms as f64 / 1000.0);
+    let speedup = if auto_ms > 0 { scalar_ms as f64 / auto_ms as f64 } else { 1.0 };
+
+    results.insert("sha256_auto_ms".into(), serde_json::json!(auto_ms));
+    results.insert("sha256_auto_mbs".into(), serde_json::json!(auto_mbs as u64));
+    results.insert("sha256_speedup".into(), serde_json::json!(format!("{speedup:.2}x")));
+    results.insert("backend".into(), serde_json::json!(format!("{:?}", avvio_simd::detect_backend())));
+
+    serde_json::to_string_pretty(&serde_json::Value::Object(results))
+        .map_err(|e| format!("JSON error: {e}"))
+}
+
+fn mcp_tool_safety(args: &serde_json::Value) -> Result<String, String> {
+    let device_path = args.get("device").and_then(|d| d.as_str())
+        .ok_or("Missing required argument: device")?;
+
+    let devices = list_removable_devices().map_err(|e| format!("Failed to list devices: {e}"))?;
+    let device = devices.iter().find(|d| d.path == device_path)
+        .ok_or_else(|| format!("Device not found: {device_path}"))?;
+
+    let iso_size = args.get("iso").and_then(|i| i.as_str())
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .unwrap_or(0);
+
+    let risk = assess_drive(device, iso_size);
+    Ok(format_risk_report(&risk))
 }
