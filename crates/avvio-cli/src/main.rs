@@ -1226,6 +1226,16 @@ fn cmd_write(
                     }
                     dev.size
                 }
+                None if force => {
+                    let meta = std::fs::metadata(target).ok();
+                    let dev_size = meta.map(|m| m.len()).unwrap_or(0);
+                    if dev_size == 0 {
+                        eprintln!("warning: cannot determine size of {}, using ISO size as minimum", target.display());
+                        info.volume_size
+                    } else {
+                        dev_size
+                    }
+                }
                 None => {
                     eprintln!("error: {} not found in removable devices list", target.display());
                     eprintln!("       Use --force to write to non-removable devices,");

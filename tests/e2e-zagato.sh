@@ -12,7 +12,8 @@ LOGFILE="$RESULTS/e2e-$(date +%Y%m%d-%H%M%S).log"
 QEMU=/usr/libexec/qemu-kvm
 OVMF=/usr/share/edk2/ovmf/OVMF_CODE.fd
 
-mkdir -p "$ISO_DIR" "$IMG_DIR" "$RESULTS"
+export TMPDIR="$HOME/avvio-testing/tmp"
+mkdir -p "$ISO_DIR" "$IMG_DIR" "$RESULTS" "$TMPDIR"
 
 # ── Colors & counters ──────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; CYAN='\033[0;36m'; NC='\033[0m'
