@@ -1,7 +1,7 @@
 class Avvio < Formula
   desc "Cross-platform bootable USB creator for Linux and macOS"
   homepage "https://github.com/ParkWardRR/avvio-boot-creator"
-  url "https://github.com/ParkWardRR/avvio-boot-creator/archive/refs/tags/v0.1.0.tar.gz"
+  url "https://github.com/ParkWardRR/avvio-boot-creator/archive/refs/tags/v0.0.1.tar.gz"
   sha256 "PLACEHOLDER"
   license "BlueOak-1.0.0"
   head "https://github.com/ParkWardRR/avvio-boot-creator.git", branch: "main"

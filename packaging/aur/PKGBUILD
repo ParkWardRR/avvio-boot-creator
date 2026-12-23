@@ -1,5 +1,5 @@
 pkgname=avvio
-pkgver=0.1.0
+pkgver=0.0.1
 pkgrel=1
 pkgdesc='Cross-platform bootable USB creator for Linux and macOS'
 arch=('x86_64' 'aarch64')
