@@ -19,10 +19,10 @@ cd crates/avvio-cli/web && npx playwright test
 
 ## Crate Boundaries
 
-- `avvio-core` — All platform-independent logic. ISO parsing, partitioning, extraction, Win11 bypass, VM image writers. No `unsafe`, no platform-specific code.
+- `avvio-core` — All platform-independent logic. ISO parsing, partitioning, extraction, Win11 bypass, VM image writers, RPi OS write pipeline (XZ decompression, boot config), Linux distro downloads, unattended install injection (preseed/kickstart/cloud-init). No `unsafe`, no platform-specific code.
 - `avvio-platform` — Linux sysfs and macOS diskutil device enumeration, raw disk I/O, NTFS formatting, drive safety model. All platform-specific code goes here.
 - `avvio-simd` — SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2) and SIMD block copy. Only crate with `unsafe` (SIMD intrinsics). Every backend has a scalar fallback.
-- `avvio-cli` — CLI binary with 13 subcommands, TOML config system, embedded web UI.
+- `avvio-cli` — CLI binary with 14 subcommands, TOML config system, embedded web UI, MCP server (8 tools).
 
 ## Web Config Generator
 

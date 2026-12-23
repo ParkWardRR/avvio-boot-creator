@@ -11,7 +11,7 @@
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
-[![Tests: 650+](https://img.shields.io/badge/tests-650%2B-brightgreen)]()
+[![Tests: 770+](https://img.shields.io/badge/tests-770%2B-brightgreen)]()
 [![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
 [![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
 
@@ -21,7 +21,8 @@
 
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
 Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.  
-49 download sources across 11 categories including Raspberry Pi OS.
+49 download sources across 11 categories including Raspberry Pi OS.  
+RPi OS write pipeline, Linux distro downloads, unattended installs.
 
 **CLI** -- inspect, layout, verify, and write bootable images
 
@@ -45,7 +46,9 @@ Avvio brings all three models to Linux and macOS:
 - **Single-ISO write** with full Windows support (Win11 bypass, WIM splitting, UEFI:NTFS)
 - **Multi-boot USB** with GRUB loopback boot and distro-aware menu entries
 - **VM image output** (VHD, VMDK, QCOW2, VHDX) for Hyper-V, VMware, Proxmox, and more
-- **Windows ISO download** natively on Linux and macOS
+- **ISO download** for Windows and 9 Linux distros natively on Linux and macOS
+- **RPi OS write pipeline** with streaming XZ decompression and first-boot config injection
+- **Unattended installs** via preseed (Debian/Ubuntu), kickstart (Fedora/RHEL), cloud-init
 - **SIMD-accelerated SHA-256** verification (6.5x speedup on Apple Silicon)
 - **Web config generator** with 49 download sources, RPi OS boot config, and live TOML preview
 - **TOML workflow** -- generate config in browser, validate with `--dry-run`, apply with `avvio apply`
@@ -58,7 +61,7 @@ Avvio brings all three models to Linux and macOS:
 | **Single ISO write** | Yes | -- | Yes | Yes |
 | **Multi-boot** | -- | Yes (drop ISOs) | -- | Yes (GRUB + ISO scan) |
 | **VM image output** | VHD only | -- | -- | VHD, VMDK, QCOW2, VHDX, raw |
-| **ISO download** | Via Fido (PowerShell) | -- | -- | Native HTTP (session, SKU lookup, resume) |
+| **ISO download** | Via Fido (PowerShell) | -- | -- | Windows + 9 Linux distros (native HTTP) |
 | **Checksum verification** | SHA-256 (CryptoAPI) | md5sum only | -- | SHA-256 (SHA-NI, AVX2, AVX-512, NEON SHA2) |
 | | | | | |
 | **MBR** | Yes | Yes | Yes | Yes |
@@ -164,6 +167,16 @@ avvio download --edition win11 --lang English --arch x64 --output ./
 avvio download --list-editions
 avvio download --list-languages --edition win11 --arch x64
 
+# Download a Linux ISO
+avvio download --distro ubuntu --version 24.04 --arch x86_64
+avvio download --list-distros
+
+# Write RPi OS image (streaming XZ decompression + boot config)
+sudo avvio write raspios.img.xz /dev/sdX
+
+# Write with unattended install injection
+avvio write ubuntu.iso output.img --scheme gpt --image-size-gb 8 --unattend
+
 # SIMD performance benchmark
 avvio benchmark --size-mb 100
 
@@ -216,7 +229,8 @@ avvio/
 │   │                           WIM splitter, extraction, Win11 bypass, md5sum,
 │   │                           Microsoft download API client, UEFI:NTFS layout,
 │   │                           multi-boot config, Secure Boot (shim+MOK),
-│   │                           VHD/VMDK image writers
+│   │                           VHD/VMDK image writers, RPi OS write pipeline,
+│   │                           Linux distro downloads, unattended installs
 │   ├── avvio-platform/         Device enumeration (sysfs/diskutil), raw disk I/O,
 │   │                           NTFS formatting, drive safety model
 │   ├── avvio-simd/             SHA-256 (SHA-NI, NEON SHA2, AVX2, scalar),
@@ -241,8 +255,8 @@ avvio/
 
 | Crate | Modules | Tests | Description |
 |---|---|---|---|
-| `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
-| `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
+| `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, rpi, linux_download, unattend, error | 460 | All platform-independent logic |
+| `avvio-platform` | device, disk, format, safety, error | 74 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
 | `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 14 subcommands, TOML config system, embedded web config generator, MCP server |
 
@@ -386,7 +400,7 @@ Avvio includes a built-in [Model Context Protocol](https://modelcontextprotocol.
 avvio mcp
 ```
 
-**Available tools:** `info` (ISO analysis), `layout` (partition preview), `devices` (USB enumeration), `verify` (SHA-256 checksum), `benchmark` (SIMD performance), `safety` (drive risk assessment).
+**Available tools (8):** `info` (ISO analysis), `layout` (partition preview), `devices` (USB enumeration), `verify` (SHA-256 checksum), `benchmark` (SIMD performance), `safety` (drive risk assessment), `list-distros` (Linux distro catalog), `resolve-download` (distro download URL resolution).
 
 **Claude Desktop config** (`claude_desktop_config.json`):
 ```json
@@ -400,7 +414,7 @@ avvio mcp
 }
 ```
 
-This lets AI agents analyze ISOs, preview partition layouts, verify checksums, and assess drive safety — all through natural language. Write operations are intentionally excluded from MCP for safety.
+This lets AI agents analyze ISOs, preview partition layouts, verify checksums, assess drive safety, and browse Linux distro downloads — all through natural language. Write operations are intentionally excluded from MCP for safety.
 
 ## Secure Boot
 
@@ -411,10 +425,10 @@ Two-tier approach:
 
 ## Testing
 
-650+ tests across Rust and Playwright, verified on both x86_64 (Linux) and aarch64 (macOS Apple Silicon).
+770+ tests across Rust and Playwright, verified on both x86_64 (Linux) and aarch64 (macOS Apple Silicon).
 
 ```sh
-# Rust -- all crates (559 tests)
+# Rust -- all crates (682 tests on Linux, 672 on macOS)
 cargo test --workspace
 
 # Web config generator -- Playwright (91 tests, Chromium headless)

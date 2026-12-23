@@ -1,0 +1,28 @@
+pkgname=avvio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Cross-platform bootable USB creator for Linux and macOS'
+arch=('x86_64' 'aarch64')
+url='https://github.com/ParkWardRR/avvio-boot-creator'
+license=('BlueOak-1.0.0')
+makedepends=('rust' 'cargo' 'nodejs' 'npm')
+optdepends=('ntfs-3g: NTFS formatting support'
+            'qemu: boot testing and QCOW2/VHDX image creation')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/ParkWardRR/avvio-boot-creator/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('PLACEHOLDER')
+
+build() {
+    cd "avvio-boot-creator-$pkgver"
+    cd crates/avvio-cli/web
+    npm ci
+    npm run build
+    cd ../../..
+    cargo build --release --locked
+}
+
+package() {
+    cd "avvio-boot-creator-$pkgver"
+    install -Dm755 "target/release/avvio" "$pkgdir/usr/bin/avvio"
+    install -Dm644 "README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 "LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
+}

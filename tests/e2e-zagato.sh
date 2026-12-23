@@ -148,7 +148,13 @@ for iso_name in "${AVAILABLE_ISOS[@]}"; do
     # OS detection
     expected=$(guess_expected_distro "$iso_name")
     if [[ -n "$expected" ]]; then
-        detected=$(echo "$json_out" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('os_detect',{}).get('distro','') or d.get('os_detect',{}).get('version',''))" 2>/dev/null || echo "")
+        detected=$(echo "$json_out" | python3 -c "
+import sys,json
+d=json.load(sys.stdin).get('os_detect',{})
+if 'Linux' in d: print(d['Linux'].get('distro','') or '')
+elif 'Windows' in d: print(d['Windows'].get('version','') or '')
+else: print('')
+" 2>/dev/null || echo "")
         if [[ "$detected" == "$expected" ]]; then
             pass "distro detect: $iso_name → $detected"
         else

@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cd crates/avvio-cli/web && npm ci && npm run build
+	cargo build --release --locked
+
+override_dh_auto_install:
+	install -Dm755 target/release/avvio debian/avvio/usr/bin/avvio
+
+override_dh_auto_test:
+	cargo test --workspace

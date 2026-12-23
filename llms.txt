@@ -1,6 +1,6 @@
 # Avvio
 
-> Cross-platform bootable USB creator for Linux and macOS. Single-ISO writes, multi-boot drives, and VM installer images in one tool. Pure Rust with SIMD-accelerated SHA-256, Windows 11 bypass, native ISO download, and a Svelte 5 web config generator.
+> Cross-platform bootable USB creator for Linux and macOS. Single-ISO writes, multi-boot drives, and VM installer images in one tool. Pure Rust with SIMD-accelerated SHA-256, Windows 11 bypass, native ISO download, RPi OS write pipeline, Linux distro downloads, unattended install injection, and a Svelte 5 web config generator.
 
 ## Docs
 
@@ -9,7 +9,7 @@
 - [Windows 11 Support](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/windows-11-support.md): Bypass mechanisms, WIM splitting, UEFI:NTFS
 - [SIMD Acceleration](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/simd-acceleration.md): SHA-NI, AVX2, AVX-512, NEON SHA2 backends
 - [Comparison](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/COMPARISON.md): Feature comparison with Rufus and Ventoy
-- [Testing](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/TESTING.md): 650+ tests, ISO compatibility matrix
+- [Testing](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/TESTING.md): 770+ tests, ISO compatibility matrix
 - [Roadmap](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/docs/ROADMAP.md): Completed features, in-progress, planned
 - [Agent Instructions](https://github.com/ParkWardRR/avvio-boot-creator/blob/main/AGENTS.md): Build, test, architecture, conventions for AI coding agents
 
@@ -23,9 +23,12 @@
 - Multi-boot USB with GRUB loopback and Secure Boot
 - Drive safety model with risk levels
 - Windows ISO download from Microsoft catalog API
+- Linux ISO download for 9 distros (Ubuntu, Debian, Fedora, Arch, Alpine, Mint, RPi OS)
+- RPi OS write pipeline with streaming XZ decompression and first-boot config injection
+- Unattended install injection: preseed (Debian/Ubuntu), kickstart (Fedora/RHEL), cloud-init
 - Web config generator with 49 download sources and RPi OS boot config
 - TOML config workflow: generate in browser, validate with --dry-run, apply with CLI
-- MCP server (`avvio mcp`) for AI agent integration — 6 read-only tools
+- MCP server (`avvio mcp`) for AI agent integration — 8 read-only tools
 - 14 CLI subcommands, all with --json output
 
 ## Install

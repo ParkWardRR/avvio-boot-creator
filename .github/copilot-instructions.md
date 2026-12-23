@@ -6,16 +6,16 @@ This is a Rust workspace with 4 crates. See [AGENTS.md](../AGENTS.md) for the fu
 
 ```sh
 cargo build --release
-cargo test --workspace          # 559 Rust tests
+cargo test --workspace          # 682 Rust tests
 cd crates/avvio-cli/web && npx playwright test  # 91 Playwright tests
 ```
 
 ## Crate structure
 
-- `avvio-core` — platform-independent logic (ISO parser, partitioning, extraction, Win11 bypass, VM images). No `unsafe`.
+- `avvio-core` — platform-independent logic (ISO parser, partitioning, extraction, Win11 bypass, VM images, RPi OS write pipeline, Linux distro downloads, unattended installs). No `unsafe`.
 - `avvio-platform` — Linux/macOS device enumeration, raw disk I/O, NTFS formatting, drive safety. Platform-specific code lives here.
 - `avvio-simd` — SHA-256 and block copy backends with runtime CPU detection. Only crate with `unsafe` (SIMD intrinsics).
-- `avvio-cli` — CLI binary (13 subcommands), TOML config system, embedded web config generator.
+- `avvio-cli` — CLI binary (14 subcommands), TOML config system, embedded web config generator, MCP server.
 
 ## Conventions
 

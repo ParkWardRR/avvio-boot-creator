@@ -1,0 +1,19 @@
+Source: avvio
+Section: utils
+Priority: optional
+Maintainer: ParkWardRR
+Build-Depends: debhelper (>= 13), cargo, rustc (>= 1.75), nodejs, npm
+Standards-Version: 4.6.2
+Homepage: https://github.com/ParkWardRR/avvio-boot-creator
+
+Package: avvio
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: ntfs-3g
+Suggests: qemu-system-x86, ovmf
+Description: Cross-platform bootable USB creator
+ Avvio creates bootable USB drives from ISO, IMG, and RAW images on
+ Linux and macOS. Features include Windows 11 requirement bypass,
+ WIM splitting, SIMD-accelerated SHA-256 verification, multi-boot USB
+ with GRUB and Secure Boot, VM image output (VHD, VMDK, QCOW2, VHDX),
+ and a web-based TOML config generator.
