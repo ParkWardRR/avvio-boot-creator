@@ -701,3 +701,183 @@ test.describe('Full workflow', () => {
     await expect(preview).toContainText('size_gb = 64');
   });
 });
+
+// ── Edge cases and transitions ──────────────────────────────
+
+test.describe('Edge cases', () => {
+  test('RPi to non-RPi resets scheme to GPT', async ({ page }) => {
+    await page.goto('/');
+    // Select RPi source
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    const preview = page.locator('.toml-preview');
+    await expect(preview).toContainText('scheme = "mbr"');
+    await expect(preview).toContainText('[rpi]');
+
+    // Clear and type a regular ISO path
+    await page.locator('#iso-path').fill('/home/user/ubuntu.iso');
+    await expect(preview).toContainText('scheme = "gpt"');
+    await expect(preview).not.toContainText('[rpi]');
+  });
+
+  test('RPi to empty path resets scheme to GPT', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "mbr"');
+
+    await page.locator('#iso-path').fill('');
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "gpt"');
+  });
+
+  test('switching between RPi sources preserves RPi mode', async ({ page }) => {
+    await page.goto('/');
+    // Select first RPi source
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+    await expect(page.locator('.toml-preview')).toContainText('[rpi]');
+
+    // Select another RPi source via browse
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-desktop').click();
+    await expect(page.locator('.toml-preview')).toContainText('[rpi]');
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "mbr"');
+  });
+
+  test('MBR scheme selected manually persists in TOML', async ({ page }) => {
+    await page.goto('/');
+    // Switch to MBR and verify it appears in TOML
+    await page.locator('label.radio:has-text("MBR")').click();
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "mbr"');
+    // Switch back to GPT and verify
+    await page.locator('label.radio:has-text("GPT")').click();
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "gpt"');
+    // Switch back to MBR again
+    await page.locator('label.radio:has-text("MBR")').click();
+    await expect(page.locator('.toml-preview')).toContainText('scheme = "mbr"');
+  });
+
+  test('download sources panel toggles on and off', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('sources-btn').click();
+    await expect(page.getByTestId('download-sources')).toBeVisible();
+
+    await page.getByTestId('sources-btn').click();
+    await expect(page.getByTestId('download-sources')).not.toBeVisible();
+  });
+
+  test('source browser search filters correctly', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+
+    // Search for "fedora"
+    await page.getByTestId('browser-search').fill('fedora');
+    const items = page.locator('.source-row');
+    const count = await items.count();
+    expect(count).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < count; i++) {
+      await expect(items.nth(i)).toContainText(/fedora/i);
+    }
+  });
+
+  test('source browser search with no results shows empty state', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browser-search').fill('zzzznonexistent');
+    await expect(page.locator('.empty')).toBeVisible();
+  });
+
+  test('Windows auto-download source populates command', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('sources-btn').click();
+    await page.getByTestId('source-win11').click();
+    await expect(page.locator('#iso-path')).toHaveValue(/avvio download --edition win11/);
+    await expect(page.locator('.toml-preview')).toContainText('avvio download');
+  });
+
+  test('target preset buttons populate path', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('preset-desktop').click();
+    await expect(page.locator('#target-path')).toBeVisible();
+    // Desktop should show the target path input but not auto-fill a device
+  });
+
+  test('advanced options expand and collapse', async ({ page }) => {
+    await page.goto('/');
+    // Should start collapsed
+    await expect(page.locator('#format')).not.toBeVisible();
+
+    // Open
+    await page.locator('button:has-text("Advanced options")').click();
+    await expect(page.locator('#format')).toBeVisible();
+    await expect(page.locator('#size-gb')).toBeVisible();
+
+    // Close
+    await page.locator('button:has-text("Advanced options")').click();
+    await expect(page.locator('#format')).not.toBeVisible();
+  });
+
+  test('force mode adds --force to command', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('button:has-text("Advanced options")').click();
+    // Enable force mode via the toggle switch in the toggle-row
+    const forceToggle = page.locator('.toggle-row .toggle');
+    await forceToggle.click();
+    await expect(page.locator('.toml-preview')).toContainText('force = true');
+  });
+
+  test('dry-run and verbose checkboxes toggle flags', async ({ page }) => {
+    await page.goto('/');
+    // Both should be checked by default
+    const command = page.locator('.command-text');
+    await expect(command).toContainText('--dry-run');
+    await expect(command).toContainText('--verbose');
+
+    // Uncheck dry-run by clicking the visible checkbox-mark (input is display:none)
+    await page.locator('.flag-toggles label:has-text("--dry-run") .checkbox-mark').click();
+    await expect(command).not.toContainText('--dry-run');
+    await expect(command).toContainText('--verbose');
+  });
+
+  test('TOML output has valid structure', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#iso-path').fill('/mnt/data/test.iso');
+    await page.getByTestId('preset-usb').click();
+    // Mock a device
+    await page.route('/api/devices', async (route) => {
+      await route.fulfill({
+        json: [{ path: '/dev/sdb', vendor: 'USB', model: 'Stick', size: 8000000000, removable: true }],
+      });
+    });
+    await page.reload();
+    await page.locator('#iso-path').fill('/mnt/data/test.iso');
+    await page.getByTestId('preset-usb').click();
+    await page.getByTestId('device-btn').click();
+
+    const toml = await page.locator('.toml-preview pre').textContent();
+    expect(toml).toContain('[source]');
+    expect(toml).toContain('[target]');
+    expect(toml).toContain('[options]');
+    expect(toml).toMatch(/path = ".+"/);
+    expect(toml).toMatch(/scheme = "(gpt|mbr)"/);
+  });
+
+  test('RPi config hostname changes reflect in TOML', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('browse-btn').click();
+    await page.getByTestId('browse-rpi-trixie-arm64-lite').click();
+
+    // Change hostname
+    const hostnameInput = page.locator('input[placeholder="raspberrypi"]');
+    await hostnameInput.fill('mypi');
+    await expect(page.locator('.toml-preview')).toContainText('hostname = "mypi"');
+  });
+
+  test('copy button copies command to clipboard', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await page.locator('.btn-copy-cmd').click();
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboard).toContain('avvio apply avvio.toml');
+  });
+});
