@@ -1,5 +1,5 @@
 Name:           avvio
-Version:        0.0.1
+Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Cross-platform bootable USB creator
 

@@ -162,28 +162,40 @@ const sequences = [
       { parts: [
         { text: '  install.wim: ', cls: 'grey' },
         { text: '5.1 GB', cls: 'cyan' },
-        { text: ' (exceeds FAT32 limit → WIM split or UEFI:NTFS)', cls: 'dim' }
+        { text: ' (exceeds FAT32 → WIM split or UEFI:NTFS)', cls: 'dim' }
       ]}
     ]
   },
   {
-    cmd: 'avvio layout win11_24H2.iso --scheme gpt',
+    cmd: 'avvio download --list-distros',
     output: [
       { parts: [
-        { text: '  Partition 1  ', cls: 'grey' },
-        { text: 'FAT32', cls: 'cyan' },
-        { text: '   260 MB    ', cls: 'grey' },
-        { text: 'ESP (UEFI:NTFS loader)', cls: 'dim' }
+        { text: '  Available Linux distributions:', cls: 'grey' }
       ]},
       { parts: [
-        { text: '  Partition 2  ', cls: 'grey' },
-        { text: 'NTFS', cls: 'cyan' },
-        { text: '    5.9 GB    ', cls: 'grey' },
-        { text: 'Windows files (unmodified)', cls: 'dim' }
+        { text: '    ubuntu       ', cls: 'cyan' },
+        { text: '6 images', cls: 'grey' },
+        { text: '  Desktop, Server, Kubuntu, Xubuntu, Lubuntu', cls: 'dim' }
       ]},
       { parts: [
-        { text: '  Strategy:    ', cls: 'grey' },
-        { text: 'UEFI:NTFS dual-partition', cls: 'cyan' }
+        { text: '    fedora       ', cls: 'cyan' },
+        { text: '3 images', cls: 'grey' },
+        { text: '  Workstation, Server, IoT', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '    debian       ', cls: 'cyan' },
+        { text: '2 images', cls: 'grey' },
+        { text: '  Bookworm, Testing', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '    raspberrypi  ', cls: 'cyan' },
+        { text: '11 images', cls: 'grey' },
+        { text: '  Desktop, Lite, Full — 32/64-bit', cls: 'dim' }
+      ]},
+      { parts: [
+        { text: '    arch         ', cls: 'cyan' },
+        { text: '3 images', cls: 'grey' },
+        { text: '  Arch, Manjaro, EndeavourOS', cls: 'dim' }
       ]}
     ]
   },
@@ -198,7 +210,7 @@ const sequences = [
       ]},
       { parts: [
         { text: '  Speed:    ', cls: 'grey' },
-        { text: '2,695 MB/s', cls: 'cyan' }
+        { text: '2,506 MB/s', cls: 'cyan' }
       ]},
       { parts: [
         { text: '  ✓ ', cls: 'green' },
