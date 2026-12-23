@@ -6,7 +6,7 @@
 # Rust — all crates (559 tests)
 cargo test --workspace
 
-# Web config generator — Playwright (58 tests)
+# Web config generator — Playwright (91 tests)
 cd crates/avvio-cli/web && npx playwright test
 
 # Criterion benchmarks
@@ -15,13 +15,24 @@ cargo bench -p avvio-simd
 
 ## Test coverage
 
+| Suite | Tests | Scope |
+|---|---|---|
+| avvio-core | 338 | ISO parsing, partition planning, MBR/GPT/FAT32, WIM, extraction, Win11 bypass, download API, VM images |
+| avvio-cli | 87 | CLI argument parsing, TOML config validation, real-ISO integration tests |
+| avvio-platform | 73 | Device enumeration, disk I/O, NTFS formatting, drive safety model |
+| avvio-simd | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON), SIMD block copy |
+| Playwright | 91 | Web config generator UI: source picker, target picker, RPi workflow, download sources, edge cases |
+| **Total** | **650+** | |
+
 ## ISO compatibility matrix
 
 Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio layout`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
 
-| ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
+| ISO | Size | Type | Hybrid | Boot | Layout | UEFI boot | BIOS boot |
 |---|---|---|---|---|---|---|---|
+| Alpine Linux 3.21.3 | 245 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
 | Debian 13.8.0 netinst | 758 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Fedora Server 41 | 823 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
 | Ubuntu 26.04.1 LTS | 6.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
 | Linux Mint 27 Cinnamon | 3.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
 | Raspberry Pi OS x86 | 2.6 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |

@@ -27,13 +27,14 @@
 | **Drive safety model** | Basic removable-only check | — | Risk levels (Safe/Caution/Dangerous), warnings, `--force` override |
 | **Ctrl-C safe** | Cooperative cancel macro | — | Cooperative signal at every write phase boundary |
 | | | | |
-| **GUI** | Yes | Yes (web-based) | — |
-| **CLI** | Yes (`rufus -i`) | Yes | Yes (12 subcommands, `--json` for scripting) |
+| **GUI** | Yes | Yes (web-based) | Web config generator (Svelte 5 + IBM Carbon) |
+| **CLI** | Yes (`rufus -i`) | Yes | Yes (13 subcommands, `--json` for scripting) |
 | **Config system** | — | — | TOML configs + web config generator |
+| **Download catalog** | — | — | 49 sources (Windows, Linux, RPi OS) across 11 categories |
 
 ## Summary
 
-Rufus is Windows-only with the richest GUI and broadest filesystem support. Ventoy pioneered multi-boot (just drop ISOs onto a partition) but doesn't do single-ISO writes or VM images. Avvio brings both models to Linux and macOS with SIMD-accelerated hashing, native VM image output, and a drive safety model.
+Rufus is Windows-only with the richest GUI and broadest filesystem support. Ventoy pioneered multi-boot (just drop ISOs onto a partition) but doesn't do single-ISO writes or VM images. Avvio brings both models to Linux and macOS with SIMD-accelerated hashing, native VM image output, a drive safety model, and a web config generator with 49 download sources.
 
 ## Secure Boot
 

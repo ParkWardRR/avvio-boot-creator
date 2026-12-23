@@ -13,12 +13,13 @@ avvio/                          Pure Rust
 │   ├── avvio-simd/             SHA-256 (SHA-NI, NEON SHA2, AVX2, scalar),
 │   │                           SIMD block copy (non-temporal stores),
 │   │                           criterion benchmarks
-│   └── avvio-cli/              CLI + TOML config system + embedded web config
-│       └── web/                IBM Carbon config generator (single HTML)
+│   └── avvio-cli/              CLI: info, layout, devices, write, verify, download,
+│       │                       apply, config, benchmark, multi-boot, safety, test-boot
+│       └── web/                Svelte 5 + IBM Carbon web config generator (91 Playwright tests)
 ├── docs/
 │   ├── windows-11-support.md   Windows 11 technical reference
 │   ├── simd-acceleration.md    SIMD backends and benchmarking guide
-│   └── screenshots/            CLI screenshots (PNGs + VHS tape sources)
+│   └── screenshots/            CLI + web config screenshots, VHS tape sources
 └── tests/
     └── images/                 Test ISO fragments
 ```
@@ -30,7 +31,7 @@ avvio/                          Pure Rust
 | `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
 | `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main | 87 + 58 Playwright | CLI binary with 12 subcommands, TOML config system, embedded web config generator |
+| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 13 subcommands, TOML config system, embedded web config generator with 49 download sources |
 
 ## Platform matrix
 

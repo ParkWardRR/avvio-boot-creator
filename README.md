@@ -11,7 +11,7 @@
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange?logo=rust)](https://www.rust-lang.org/)
-[![Tests: 617+](https://img.shields.io/badge/tests-617%2B-brightgreen)]()
+[![Tests: 650+](https://img.shields.io/badge/tests-650%2B-brightgreen)]()
 [![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)]()
 [![Arch: x86_64 | aarch64](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue)]()
 
@@ -20,11 +20,12 @@
 [![Web Config](https://img.shields.io/badge/config-Svelte%205%20%2B%20IBM%20Carbon-0f62fe?logo=svelte)](docs/hero-web.html)
 
 One tool for single-ISO writes, multi-boot drives, and VM installer images.  
-Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.
+Windows 11 bypass, SIMD-accelerated SHA-256, native ISO download.  
+49 download sources across 11 categories including Raspberry Pi OS.
 
-**CLI** -- inspect, plan, verify, and write bootable images
+**CLI** -- inspect, layout, verify, and write bootable images
 
-![CLI — avvio info, plan, verify](docs/screenshots/hero-cli-screenshot.png)
+![CLI — avvio info, layout, verify](docs/screenshots/hero-cli-screenshot.png)
 
 [CLI Demo — animated terminal simulation](docs/hero-cli.html "width=760 height=480")
 
@@ -46,6 +47,8 @@ Avvio brings all three models to Linux and macOS:
 - **VM image output** (VHD, VMDK, QCOW2, VHDX) for Hyper-V, VMware, Proxmox, and more
 - **Windows ISO download** natively on Linux and macOS
 - **SIMD-accelerated SHA-256** verification (6.5x speedup on Apple Silicon)
+- **Web config generator** with 49 download sources, RPi OS boot config, and live TOML preview
+- **TOML workflow** -- generate config in browser, validate with `--dry-run`, apply with `avvio apply`
 
 ## Feature Comparison
 
@@ -74,8 +77,9 @@ Avvio brings all three models to Linux and macOS:
 | **Ctrl-C safe** | Cooperative cancel | -- | -- | Cooperative signal at every phase boundary |
 | | | | | |
 | **GUI** | Yes | Yes (web) | Yes (Electron) | Web config generator (Svelte 5 + IBM Carbon) |
-| **CLI** | `rufus -i` | Yes | -- | 12 subcommands, `--json` for scripting |
+| **CLI** | `rufus -i` | Yes | -- | 13 subcommands, `--json` for scripting |
 | **Config file** | -- | -- | -- | TOML (generate via web UI, apply via CLI) |
+| **Download catalog** | -- | -- | -- | 49 sources (Windows, Linux, RPi OS) across 11 categories |
 
 Rufus is Windows-only with the richest GUI. Ventoy pioneered multi-boot but doesn't do single-ISO writes or VM images. Etcher is the simplest cross-platform option but lacks Windows support features. Avvio brings all these capabilities to Linux and macOS in a single binary.
 
@@ -99,7 +103,7 @@ Generate TOML config files via a browser-based UI built with Svelte 5 + IBM Carb
 
 ![avvio info](docs/screenshots/cli-info.png)
 
-**`avvio layout`** -- Partition layout
+**`avvio layout`** -- Partition layout preview (read-only, no disk changes)
 
 ![avvio layout](docs/screenshots/cli-plan.png)
 
@@ -109,17 +113,24 @@ Generate TOML config files via a browser-based UI built with Svelte 5 + IBM Carb
 
 ## Usage
 
+### Quick Start
+
+```sh
+# Build from source
+cargo build --release
+
+# Or open the web config generator and let it build your config
+avvio config open
+```
+
 ### CLI
 
 ```sh
-# Build
-cargo build --release
-
 # Inspect an ISO
 avvio info win11.iso
 avvio info alpine.iso --json
 
-# Show partition layout
+# Show partition layout (read-only preview, no disk changes)
 avvio layout win11.iso --scheme gpt --drive-size-gb 32
 
 # List USB devices
@@ -171,21 +182,29 @@ avvio test-boot win11.iso --mode uefi --auto-boot-key --timeout 30
 
 ### Web Config Generator
 
-Generate TOML config files via a browser-based UI, then apply them with the CLI. No Go or Node runtime needed — the web UI is embedded in the Rust binary.
+Generate TOML config files via a browser-based UI, then apply them with the CLI. No runtime dependencies — the web UI is a single HTML page embedded in the Rust binary.
 
 ```sh
-# Generate a template config
-avvio config init
-
 # Open the web config generator in your browser
 avvio config open
 
-# Apply a config (validate first with --dry-run)
+# Generate a template config file
+avvio config init
+
+# Validate a config (dry run — no writes)
 avvio apply avvio.toml --dry-run --verbose
-avvio apply avvio.toml
+
+# Apply the config (write to disk)
+sudo avvio apply avvio.toml
 ```
 
-The web UI auto-detects ISOs, enumerates USB devices, and generates TOML with the right options for your ISO type. Built with Svelte 5 + IBM Carbon design system.
+The web UI includes:
+- **49 download sources** across 11 categories (Debian, Ubuntu, Fedora, Arch, openSUSE, NixOS, Alpine, RPi OS, Windows, and more)
+- **Raspberry Pi OS boot config** with hostname, SSH, WiFi, timezone, keyboard, and locale settings for Pi 1–5 and Pi Zero
+- **Auto-detection** of ISO type, OS, and boot mode (BIOS/UEFI)
+- **USB device enumeration** with safety indicators
+- **Live TOML preview** with syntax highlighting and one-click download
+- **Target presets** for USB drives, SD cards, desktop/downloads, and VM image files (VHD, VMDK, QCOW2)
 
 ## Architecture
 
@@ -202,11 +221,15 @@ avvio/
 │   ├── avvio-simd/             SHA-256 (SHA-NI, NEON SHA2, AVX2, scalar),
 │   │                           SIMD block copy (non-temporal stores),
 │   │                           criterion benchmarks
-│   └── avvio-cli/              CLI: info, plan, devices, write, verify, download,
-│                               benchmark, multi-boot
+│   └── avvio-cli/              CLI: info, layout, devices, write, verify, download,
+│                               apply, config, benchmark, multi-boot, safety, test-boot
 ├── crates/avvio-cli/web/       Svelte 5 + IBM Carbon web config generator
-│                               58 Playwright tests, embedded via include_str!
+│                               91 Playwright tests, embedded via include_str!
 └── docs/
+    ├── ROADMAP.md              Development roadmap
+    ├── ARCHITECTURE.md         Crate breakdown and platform matrix
+    ├── COMPARISON.md           Feature comparison vs Rufus, Ventoy, Etcher
+    ├── TESTING.md              Test coverage and ISO compatibility
     ├── windows-11-support.md   Windows 11 technical reference
     ├── simd-acceleration.md    SIMD backends and benchmarking guide
     └── screenshots/            CLI + web config screenshots, VHS tape sources
@@ -219,15 +242,17 @@ avvio/
 | `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
 | `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main, web/ | 87 + 58 Playwright | CLI binary with 12 subcommands, embedded web config generator, real-ISO integration tests |
+| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 13 subcommands, TOML config system, embedded web config generator with 49 download sources |
 
 ## ISO Compatibility
 
-Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvio info`, `avvio layout`, and `avvio test-boot` (UEFI headless boot via OVMF + serial console).
+Tested with real ISOs on KVM/QEMU, Hyper-V, and bare metal. Every ISO was verified with `avvio info`, `avvio layout`, and `avvio verify`. Boot tests use OVMF + serial console in headless mode.
 
-| ISO | Size | Type | Hybrid | Boot | Plan | UEFI boot | BIOS boot |
+| ISO | Size | Type | Hybrid | Boot | Layout | UEFI boot | BIOS boot |
 |---|---|---|---|---|---|---|---|
+| Alpine Linux 3.21.3 | 245 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
 | Debian 13.8.0 netinst | 758 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
+| Fedora Server 41 | 823 MB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
 | Ubuntu 26.04.1 LTS | 6.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
 | Linux Mint 27 Cinnamon | 3.2 GB | Linux (Ubuntu) | yes | BIOS+UEFI | FAT32 ESP | PASS (GRUB 2.14) | no serial |
 | Raspberry Pi OS x86 | 2.6 GB | Linux | yes | BIOS+UEFI | FAT32 ESP | PASS | no serial |
@@ -359,20 +384,28 @@ Two-tier approach:
 
 ## Testing
 
+650+ tests across Rust and Playwright, verified on both x86_64 (Linux) and aarch64 (macOS Apple Silicon).
+
 ```sh
-# Rust -- all crates (559 tests, verified on x86_64 and aarch64)
+# Rust -- all crates (559 tests)
 cargo test --workspace
 
-# Web config generator -- Playwright (58 tests, Chromium headless)
+# Web config generator -- Playwright (91 tests, Chromium headless)
 cd crates/avvio-cli/web && npx playwright test
 
 # Criterion benchmarks
 cargo bench -p avvio-simd
 ```
 
-Requires root/sudo for raw disk access. On macOS, the binary needs the `com.apple.security.device.usb` entitlement for release builds. NTFS formatting requires `mkfs.ntfs` (from ntfs-3g/ntfsprogs).
+The Playwright suite covers page load, source picker, target picker, workflow options, advanced options, TOML output, command flags, source browser, RPi workflow, full USB and VM write flows, and 15 edge case tests for state transitions.
 
-Ctrl-C during a write operation is safe -- avvio catches the signal and exits cleanly. A second Ctrl-C force-quits immediately.
+Real ISO testing is done on a dedicated build server (x86_64, 6 cores, 30 GB RAM) against Alpine, Debian, Fedora, Ubuntu, Windows 11, and RPi OS images. Each ISO is verified through the full pipeline: `info` → `layout` → `verify` → `write` (raw, VHD, VMDK).
+
+**Requirements:**
+- Root/sudo for raw disk access
+- On macOS: `com.apple.security.device.usb` entitlement for release builds
+- NTFS formatting requires `mkfs.ntfs` (from ntfs-3g/ntfsprogs)
+- Ctrl-C during a write operation is safe -- avvio catches the signal and exits cleanly
 
 ## License
 
