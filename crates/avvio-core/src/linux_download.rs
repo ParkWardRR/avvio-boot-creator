@@ -157,37 +157,121 @@ static DISTROS: &[LinuxDistro] = &[
         }],
     },
     LinuxDistro {
-        name: "Raspberry Pi OS",
+        name: "Raspberry Pi OS Desktop",
         id: "raspios",
+        versions: &[
+            DistroVersion {
+                version: "trixie",
+                codename: Some("Trixie"),
+                urls: &[
+                    DistroDownload {
+                        arch: "arm64",
+                        url: "https://downloads.raspberrypi.com/raspios_arm64/images/raspios_arm64-2025-05-13/2025-05-13-raspios-trixie-arm64.img.xz",
+                        size_hint: Some(1_200_000_000),
+                        checksum_url: None,
+                    },
+                    DistroDownload {
+                        arch: "armhf",
+                        url: "https://downloads.raspberrypi.com/raspios_armhf/images/raspios_armhf-2025-05-13/2025-05-13-raspios-trixie-armhf.img.xz",
+                        size_hint: Some(1_300_000_000),
+                        checksum_url: None,
+                    },
+                ],
+            },
+            DistroVersion {
+                version: "bookworm",
+                codename: Some("Bookworm"),
+                urls: &[
+                    DistroDownload {
+                        arch: "arm64",
+                        url: "https://downloads.raspberrypi.com/raspios_oldstable_arm64/images/raspios_oldstable_arm64-2024-11-19/2024-11-19-raspios-bookworm-arm64.img.xz",
+                        size_hint: Some(1_200_000_000),
+                        checksum_url: None,
+                    },
+                    DistroDownload {
+                        arch: "armhf",
+                        url: "https://downloads.raspberrypi.com/raspios_oldstable_armhf/images/raspios_oldstable_armhf-2024-11-19/2024-11-19-raspios-bookworm-armhf.img.xz",
+                        size_hint: Some(1_300_000_000),
+                        checksum_url: None,
+                    },
+                ],
+            },
+        ],
+    },
+    LinuxDistro {
+        name: "Raspberry Pi OS Lite",
+        id: "raspios-lite",
+        versions: &[
+            DistroVersion {
+                version: "trixie",
+                codename: Some("Trixie"),
+                urls: &[
+                    DistroDownload {
+                        arch: "arm64",
+                        url: "https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2025-05-13/2025-05-13-raspios-trixie-arm64-lite.img.xz",
+                        size_hint: Some(500_000_000),
+                        checksum_url: None,
+                    },
+                    DistroDownload {
+                        arch: "armhf",
+                        url: "https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2025-05-13/2025-05-13-raspios-trixie-armhf-lite.img.xz",
+                        size_hint: Some(550_000_000),
+                        checksum_url: None,
+                    },
+                ],
+            },
+            DistroVersion {
+                version: "bookworm",
+                codename: Some("Bookworm"),
+                urls: &[
+                    DistroDownload {
+                        arch: "arm64",
+                        url: "https://downloads.raspberrypi.com/raspios_oldstable_lite_arm64/images/raspios_oldstable_lite_arm64-2024-11-19/2024-11-19-raspios-bookworm-arm64-lite.img.xz",
+                        size_hint: Some(500_000_000),
+                        checksum_url: None,
+                    },
+                    DistroDownload {
+                        arch: "armhf",
+                        url: "https://downloads.raspberrypi.com/raspios_oldstable_lite_armhf/images/raspios_oldstable_lite_armhf-2024-11-19/2024-11-19-raspios-bookworm-armhf-lite.img.xz",
+                        size_hint: Some(550_000_000),
+                        checksum_url: None,
+                    },
+                ],
+            },
+        ],
+    },
+    LinuxDistro {
+        name: "Raspberry Pi OS Full",
+        id: "raspios-full",
         versions: &[DistroVersion {
-            version: "bookworm",
-            codename: Some("Bookworm"),
+            version: "trixie",
+            codename: Some("Trixie"),
             urls: &[
                 DistroDownload {
                     arch: "arm64",
-                    url: "https://downloads.raspberrypi.com/raspios_arm64/images/raspios_arm64-2024-11-19/2024-11-19-raspios-bookworm-arm64.img.xz",
-                    size_hint: Some(1_200_000_000),
+                    url: "https://downloads.raspberrypi.com/raspios_full_arm64/images/raspios_full_arm64-2025-05-13/2025-05-13-raspios-trixie-arm64-full.img.xz",
+                    size_hint: Some(2_700_000_000),
                     checksum_url: None,
                 },
                 DistroDownload {
                     arch: "armhf",
-                    url: "https://downloads.raspberrypi.com/raspios_armhf/images/raspios_armhf-2024-11-19/2024-11-19-raspios-bookworm-armhf.img.xz",
-                    size_hint: Some(1_300_000_000),
+                    url: "https://downloads.raspberrypi.com/raspios_full_armhf/images/raspios_full_armhf-2025-05-13/2025-05-13-raspios-trixie-armhf-full.img.xz",
+                    size_hint: Some(2_800_000_000),
                     checksum_url: None,
                 },
             ],
         }],
     },
     LinuxDistro {
-        name: "Raspberry Pi OS Lite",
-        id: "raspios-lite",
+        name: "Raspberry Pi Desktop (x86)",
+        id: "raspios-x86",
         versions: &[DistroVersion {
-            version: "bookworm",
-            codename: Some("Bookworm"),
+            version: "trixie",
+            codename: Some("Trixie"),
             urls: &[DistroDownload {
-                arch: "arm64",
-                url: "https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2024-11-19/2024-11-19-raspios-bookworm-arm64-lite.img.xz",
-                size_hint: Some(500_000_000),
+                arch: "amd64",
+                url: "https://downloads.raspberrypi.com/rpd_x86/images/rpd_x86-2025-05-13/2025-05-13-raspios-trixie-x86.iso",
+                size_hint: Some(3_500_000_000),
                 checksum_url: None,
             }],
         }],
@@ -529,6 +613,60 @@ mod tests {
         let r = resolve_download("raspios", None, "arm64").unwrap();
         assert!(r.url.contains("raspios"));
         assert!(r.filename.ends_with(".img.xz"));
+        assert_eq!(r.version, "trixie");
+    }
+
+    #[test]
+    fn resolve_raspios_bookworm() {
+        let r = resolve_download("raspios", Some("bookworm"), "arm64").unwrap();
+        assert!(r.url.contains("oldstable"));
+        assert!(r.filename.ends_with(".img.xz"));
+    }
+
+    #[test]
+    fn resolve_raspios_armhf() {
+        let r = resolve_download("raspios", None, "armhf").unwrap();
+        assert!(r.url.contains("armhf"));
+    }
+
+    #[test]
+    fn resolve_raspios_lite_trixie() {
+        let r = resolve_download("raspios-lite", None, "arm64").unwrap();
+        assert_eq!(r.version, "trixie");
+        assert!(r.filename.contains("lite"));
+    }
+
+    #[test]
+    fn resolve_raspios_lite_armhf() {
+        let r = resolve_download("raspios-lite", None, "armhf").unwrap();
+        assert!(r.url.contains("armhf"));
+    }
+
+    #[test]
+    fn resolve_raspios_full() {
+        let r = resolve_download("raspios-full", None, "arm64").unwrap();
+        assert!(r.filename.contains("full"));
+    }
+
+    #[test]
+    fn resolve_raspios_x86() {
+        let r = resolve_download("raspios-x86", None, "amd64").unwrap();
+        assert!(r.url.contains("rpd_x86"));
+        assert!(r.filename.ends_with(".iso"));
+    }
+
+    #[test]
+    fn rpi_distro_entries_complete() {
+        let rpi_ids: Vec<_> = DISTROS
+            .iter()
+            .filter(|d| d.id.starts_with("raspios"))
+            .map(|d| d.id)
+            .collect();
+        assert!(rpi_ids.contains(&"raspios"));
+        assert!(rpi_ids.contains(&"raspios-lite"));
+        assert!(rpi_ids.contains(&"raspios-full"));
+        assert!(rpi_ids.contains(&"raspios-x86"));
+        assert_eq!(rpi_ids.len(), 4);
     }
 
     #[test]

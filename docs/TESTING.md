@@ -3,7 +3,7 @@
 ## Running tests
 
 ```sh
-# Rust — all crates (559 tests)
+# Rust — all crates (682 tests on Linux, 672 on macOS)
 cargo test --workspace
 
 # Web config generator — Playwright (91 tests)
@@ -17,12 +17,12 @@ cargo bench -p avvio-simd
 
 | Suite | Tests | Scope |
 |---|---|---|
-| avvio-core | 338 | ISO parsing, partition planning, MBR/GPT/FAT32, WIM, extraction, Win11 bypass, download API, VM images |
+| avvio-core | 460 | ISO parsing, partition planning, MBR/GPT/FAT32, WIM, extraction, Win11 bypass, download API, VM images, RPi boot config, Linux downloads, unattended installs |
 | avvio-cli | 87 | CLI argument parsing, TOML config validation, real-ISO integration tests |
-| avvio-platform | 73 | Device enumeration, disk I/O, NTFS formatting, drive safety model |
+| avvio-platform | 74 | Device enumeration, disk I/O, NTFS formatting, drive safety model |
 | avvio-simd | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON), SIMD block copy |
-| Playwright | 91 | Web config generator UI: source picker, target picker, RPi workflow, download sources, edge cases |
-| **Total** | **650+** | |
+| Playwright | 91 | Web config generator UI: source picker, target picker, RPi workflow, Windows config, download sources, edge cases |
+| **Total** | **770+** | |
 
 ## ISO compatibility matrix
 
@@ -45,7 +45,17 @@ Tested with real ISOs on KVM/QEMU and Hyper-V. Every ISO was verified with `avvi
 **Notes:**
 - "no serial" in BIOS column means the boot loader doesn't redirect output to serial console — the ISO boots fine on real hardware, but headless detection can't see it.
 - Windows ISOs with >4 GB `install.wim` automatically get NTFS + UEFI:NTFS dual-partition layout.
-- `--auto-boot-key` injects PS/2 scancodes via QEMU monitor to bypass the Windows "Press any key to boot from CD" prompt in headless mode.
+- `--auto-boot-key` injects PS/2 scancodes via QEMU monitor to bypass the Windows "Press any key" prompt in headless mode.
+- Arc Loader is a raw disk image (not an ISO) — `avvio test-boot` handles both formats.
+
+## E2E test suite
+
+The `tests/e2e-zagato.sh` script runs a full end-to-end pipeline on a dedicated build server:
+- Write ISO to raw image, VHD, and VMDK formats
+- QEMU boot test for each format
+- Drive safety assessment
+- Multi-boot configuration
+- RPi OS write with boot config injection
 
 ## Requirements
 

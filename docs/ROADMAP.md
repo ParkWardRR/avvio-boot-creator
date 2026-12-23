@@ -53,6 +53,8 @@ Current state and planned development for avvio.
 - [x] Single HTML page embedded in Rust binary via `include_str!`
 - [x] 49 download sources across 11 categories
 - [x] Raspberry Pi OS boot config (hostname, SSH, WiFi, timezone, keyboard, locale) for Pi 1--5 and Pi Zero
+- [x] RPi hardware config page (I2C, SPI, serial, camera, 1-Wire toggles, passwordless sudo)
+- [x] Windows unattended install config page (locale, timezone, skip OOBE, auto-login)
 - [x] Auto-detection of ISO type, OS, and boot mode
 - [x] USB device enumeration with safety indicators
 - [x] Live TOML preview with syntax highlighting
@@ -94,12 +96,18 @@ Current state and planned development for avvio.
 - [x] Direct `dd`-style image write for RPi OS images
 - [x] First-boot config injection (`firstrun.sh`, `ssh`, `wpa_supplicant.conf`, `userconf.txt`)
 - [x] RPi boot config from TOML `[rpi]` section (hostname, SSH, Wi-Fi, locale, timezone, keyboard)
+- [x] `rpi-preseed.toml` format for Trixie images (auto-detected by release)
+- [x] `config.txt` hardware interface generation (I2C, SPI, serial, camera, 1-Wire)
+- [x] NetworkManager WiFi connection files (NM replaces wpa_supplicant on modern RPi OS)
+- [x] Passwordless sudo option
+- [x] Expanded download catalog: 13 RPi OS URLs (Trixie + Bookworm, arm64 + armhf, desktop/lite/full/x86)
 
 ### Linux ISO download
 - [x] `avvio download --distro` for 9 Linux distros (Ubuntu, Ubuntu Server, Debian, Fedora, Arch, Alpine, Mint, RPi OS, RPi OS Lite)
 - [x] Static mirror catalog with real URLs and architecture variants
 - [x] Checksum auto-fetch from distro mirrors (SHA-256)
 - [x] `--list-distros` flag for catalog browsing
+- [x] Expanded RPi OS catalog: 4 variants (desktop, lite, full, x86) × Trixie/Bookworm × arm64/armhf
 
 ### Unattended install injection
 - [x] Preseed (Debian/Ubuntu) with partitioning, locale, user, package selection

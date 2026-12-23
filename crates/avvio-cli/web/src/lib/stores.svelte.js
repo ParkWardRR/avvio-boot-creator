@@ -146,6 +146,24 @@ export const RPI_KEYBOARD_LAYOUTS = [
   { id: 'hu', label: 'Hungarian' },
 ];
 
+export const WINDOWS_LOCALES = [
+  { id: 'en-US', label: 'English (US)' },
+  { id: 'en-GB', label: 'English (UK)' },
+  { id: 'de-DE', label: 'German' },
+  { id: 'fr-FR', label: 'French' },
+  { id: 'es-ES', label: 'Spanish' },
+  { id: 'it-IT', label: 'Italian' },
+  { id: 'pt-BR', label: 'Portuguese (Brazil)' },
+  { id: 'ja-JP', label: 'Japanese' },
+  { id: 'ko-KR', label: 'Korean' },
+  { id: 'zh-CN', label: 'Chinese (Simplified)' },
+  { id: 'zh-TW', label: 'Chinese (Traditional)' },
+  { id: 'nl-NL', label: 'Dutch' },
+  { id: 'pl-PL', label: 'Polish' },
+  { id: 'ru-RU', label: 'Russian' },
+  { id: 'sv-SE', label: 'Swedish' },
+];
+
 export const TARGET_PRESETS = [
   { id: 'usb', label: 'USB device', icon: 'usb', hint: 'Write directly to a USB drive', mode: 'device' },
   { id: 'sd', label: 'SD card', icon: 'sd', hint: 'Write directly to an SD card (RPi)', mode: 'device' },
@@ -190,6 +208,22 @@ export function createConfigState() {
     timezone: 'UTC',
     keyboard_layout: 'us',
     locale: 'en_US.UTF-8',
+    i2c: false,
+    spi: false,
+    serial: false,
+    camera: false,
+    one_wire: false,
+    passwordless_sudo: false,
+    init_format: 'auto',
+  });
+  let windowsConfig = $state({
+    unattended: false,
+    username: '',
+    password: '',
+    computer_name: '',
+    timezone: 'UTC',
+    locale: 'en-US',
+    skip_oobe: false,
   });
   let advanced = $state({
     format: null,
@@ -216,6 +250,8 @@ export function createConfigState() {
     set options(v) { options = v; },
     get rpiConfig() { return rpiConfig; },
     set rpiConfig(v) { rpiConfig = v; },
+    get windowsConfig() { return windowsConfig; },
+    set windowsConfig(v) { windowsConfig = v; },
     get advanced() { return advanced; },
     set advanced(v) { advanced = v; },
     get output() { return output; },

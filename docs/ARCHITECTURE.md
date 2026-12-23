@@ -7,31 +7,28 @@ avvio/                          Pure Rust
 │   │                           WIM splitter, extraction, Win11 bypass, md5sum,
 │   │                           Microsoft download API client, UEFI:NTFS layout,
 │   │                           multi-boot config, Secure Boot (shim+MOK),
-│   │                           VHD/VMDK image writers
+│   │                           VHD/VMDK image writers, RPi OS write pipeline,
+│   │                           Linux distro downloads, unattended installs
 │   ├── avvio-platform/         Device enumeration (sysfs/diskutil), raw disk I/O,
 │   │                           NTFS formatting, drive safety model
 │   ├── avvio-simd/             SHA-256 (SHA-NI, NEON SHA2, AVX2, scalar),
 │   │                           SIMD block copy (non-temporal stores),
 │   │                           criterion benchmarks
-│   └── avvio-cli/              CLI: info, layout, devices, write, verify, download,
-│       │                       apply, config, benchmark, multi-boot, safety, test-boot, mcp
-│       └── web/                Svelte 5 + IBM Carbon web config generator (91 Playwright tests)
-├── docs/
-│   ├── windows-11-support.md   Windows 11 technical reference
-│   ├── simd-acceleration.md    SIMD backends and benchmarking guide
-│   └── screenshots/            CLI + web config screenshots, VHS tape sources
-└── tests/
-    └── images/                 Test ISO fragments
+│   └── avvio-cli/              CLI: 14 subcommands, TOML config, MCP server
+│       └── web/                Svelte 5 + IBM Carbon web config generator
+│                               (91 Playwright tests, embedded via include_str!)
+├── docs/                       Feature docs, comparison, testing, roadmap
+└── packaging/                  Homebrew, AUR, Deb, RPM specs
 ```
 
 ## Crate breakdown
 
 | Crate | Modules | Tests | Description |
 |---|---|---|---|
-| `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, error | 338 | All platform-independent logic |
-| `avvio-platform` | device, disk, format, safety, error | 73 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
+| `avvio-core` | iso, partition, mbr, gpt, fat32, wim, extract, win11, md5sum, download, uefi_ntfs, multiboot, secure_boot, vm_image, rpi, linux_download, unattend, error | 460 | All platform-independent logic |
+| `avvio-platform` | device, disk, format, safety, error | 74 | Linux sysfs + macOS diskutil enumeration, raw disk I/O, NTFS formatting, drive safety |
 | `avvio-simd` | neon, avx2, avx512, avx2_sha, scalar, copy | 61 | SHA-256 backends (SHA-NI, AVX2, AVX-512, NEON SHA2), SIMD block copy, criterion benchmarks |
-| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 14 subcommands, TOML config system, embedded web config generator with 49 download sources, MCP server |
+| `avvio-cli` | main, web/ | 87 + 91 Playwright | CLI binary with 14 subcommands, TOML config, web config generator, MCP server |
 
 ## Platform matrix
 
@@ -59,3 +56,16 @@ avvio/                          Pure Rust
 | aarch64 with SHA2 | NEON SHA2 | ARM crypto extensions (6.5x speedup) |
 | aarch64 (no SHA2) | Scalar | Fallback |
 | Any | Scalar | Always available, ~200 MB/s on modern x86, ~400 MB/s on Apple Silicon |
+
+## RPi boot config formats
+
+Avvio supports two first-boot configuration formats:
+
+| Format | Images | Mechanism |
+|---|---|---|
+| **rpi-preseed** | Trixie (current) | Writes `rpi-preseed.toml` to boot partition, uses NetworkManager for WiFi |
+| **firstrun.sh** | Bookworm (legacy) | Writes `firstrun.sh` + cmdline.txt trigger, uses both NM and wpa_supplicant |
+
+Auto-detection selects the right format based on the image release. Both support:
+hostname, user/password, SSH (key + password), WiFi, timezone, locale, keyboard,
+hardware interfaces (I2C, SPI, serial, camera, 1-Wire), and passwordless sudo.

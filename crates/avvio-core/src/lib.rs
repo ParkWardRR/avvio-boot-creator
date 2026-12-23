@@ -52,7 +52,7 @@ pub use vm_image::{
     CHS, ImageFormat, VhdFooter, convert_raw_to_format, detect_format, finalize_vhd,
     finalize_vmdk, format_needs_qemu_img, generate_vmdk_descriptor, has_qemu_img,
 };
-pub use rpi::{RpiBootConfig, decompress_xz, generate_boot_config, is_rpi_image};
+pub use rpi::{RpiBootConfig, decompress_xz, generate_boot_config, generate_config_txt, is_rpi_image};
 pub use unattend::{UnattendConfig, UnattendFormat, detect_format as detect_unattend_format, generate_unattend};
 pub use wim::{WIM_SPLIT_SIZE, split_wim, split_wim_with_part_size};
 pub use win11::{

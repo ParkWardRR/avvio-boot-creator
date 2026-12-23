@@ -1,5 +1,5 @@
 <script>
-  import { RPI_WIFI_COUNTRIES, RPI_TIMEZONES, RPI_KEYBOARD_LAYOUTS } from '../lib/stores.svelte.js';
+  import { RPI_WIFI_COUNTRIES, RPI_TIMEZONES, RPI_KEYBOARD_LAYOUTS, WINDOWS_LOCALES } from '../lib/stores.svelte.js';
 
   let { config } = $props();
 
@@ -17,6 +17,14 @@
 
   function toggleRpi(key) {
     config.rpiConfig = { ...config.rpiConfig, [key]: !config.rpiConfig[key] };
+  }
+
+  function updateWin(key, value) {
+    config.windowsConfig = { ...config.windowsConfig, [key]: value };
+  }
+
+  function toggleWin(key) {
+    config.windowsConfig = { ...config.windowsConfig, [key]: !config.windowsConfig[key] };
   }
 
   let schemeHint = $derived(() => {
@@ -103,6 +111,114 @@
           <span class="toggle-knob"></span>
         </button>
       </label>
+
+      <div class="section-divider"></div>
+
+      <label class="toggle-row">
+        <span class="toggle-label">
+          Unattended install
+          <span class="toggle-hint">Pre-configure user account and regional settings for automated setup</span>
+        </span>
+        <button
+          class="toggle"
+          class:on={config.windowsConfig?.unattended}
+          onclick={() => toggleWin('unattended')}
+          role="switch"
+          aria-checked={config.windowsConfig?.unattended}
+          aria-label="Toggle unattended install"
+          data-testid="toggle-unattended"
+        >
+          <span class="toggle-knob"></span>
+        </button>
+      </label>
+
+      {#if config.windowsConfig?.unattended}
+        <div class="win-config" data-testid="windows-unattended">
+          <div class="rpi-field-row">
+            <div class="rpi-field">
+              <label for="win-username">Username</label>
+              <input
+                id="win-username"
+                type="text"
+                value={config.windowsConfig.username}
+                oninput={(e) => updateWin('username', e.target.value)}
+                placeholder="User"
+                data-testid="win-username"
+              />
+            </div>
+            <div class="rpi-field">
+              <label for="win-password">Password</label>
+              <input
+                id="win-password"
+                type="password"
+                value={config.windowsConfig.password}
+                oninput={(e) => updateWin('password', e.target.value)}
+                placeholder="Set a password"
+                data-testid="win-password"
+              />
+            </div>
+          </div>
+
+          <div class="rpi-field">
+            <label for="win-computer-name">Computer name</label>
+            <input
+              id="win-computer-name"
+              type="text"
+              value={config.windowsConfig.computer_name}
+              oninput={(e) => updateWin('computer_name', e.target.value)}
+              placeholder="Auto-generated if empty"
+              data-testid="win-computer-name"
+            />
+          </div>
+
+          <div class="rpi-field-row">
+            <div class="rpi-field">
+              <label for="win-timezone">Timezone</label>
+              <select
+                id="win-timezone"
+                value={config.windowsConfig.timezone}
+                onchange={(e) => updateWin('timezone', e.target.value)}
+                data-testid="win-timezone"
+              >
+                {#each RPI_TIMEZONES as tz}
+                  <option value={tz}>{tz}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="rpi-field">
+              <label for="win-locale">Language</label>
+              <select
+                id="win-locale"
+                value={config.windowsConfig.locale}
+                onchange={(e) => updateWin('locale', e.target.value)}
+                data-testid="win-locale"
+              >
+                {#each WINDOWS_LOCALES as loc}
+                  <option value={loc.id}>{loc.label}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-label">
+              Skip OOBE
+              <span class="toggle-hint">Skip initial Windows setup screens (privacy, Cortana, etc.)</span>
+            </span>
+            <button
+              class="toggle"
+              class:on={config.windowsConfig.skip_oobe}
+              onclick={() => toggleWin('skip_oobe')}
+              role="switch"
+              aria-checked={config.windowsConfig.skip_oobe}
+              aria-label="Toggle skip OOBE"
+              data-testid="toggle-skip-oobe"
+            >
+              <span class="toggle-knob"></span>
+            </button>
+          </label>
+        </div>
+      {/if}
     </div>
   {:else if config.workflow === 'rpi'}
     <div class="rpi-config" data-testid="rpi-options">
@@ -293,6 +409,113 @@
           </select>
         </div>
       </div>
+
+      <!-- Passwordless sudo -->
+      <label class="toggle-row">
+        <span class="toggle-label">
+          Passwordless sudo
+          <span class="toggle-hint">Allow user to run sudo without entering a password</span>
+        </span>
+        <button
+          class="toggle"
+          class:on={config.rpiConfig.passwordless_sudo}
+          onclick={() => toggleRpi('passwordless_sudo')}
+          role="switch"
+          aria-checked={config.rpiConfig.passwordless_sudo}
+          aria-label="Toggle passwordless sudo"
+          data-testid="rpi-passwordless-sudo"
+        >
+          <span class="toggle-knob"></span>
+        </button>
+      </label>
+
+      <!-- Init format -->
+      <div class="section-divider"></div>
+      <div class="option-group">
+        <span class="group-label">First-boot format</span>
+        <div class="radio-row compact">
+          <label class="radio sm" class:active={config.rpiConfig.init_format === 'auto'}>
+            <input type="radio" name="init-format" value="auto"
+              checked={config.rpiConfig.init_format === 'auto'}
+              onchange={() => updateRpi('init_format', 'auto')}
+              data-testid="rpi-init-auto" />
+            <span class="radio-mark"></span>
+            Auto
+            <span class="radio-hint">Trixie default</span>
+          </label>
+          <label class="radio sm" class:active={config.rpiConfig.init_format === 'preseed'}>
+            <input type="radio" name="init-format" value="preseed"
+              checked={config.rpiConfig.init_format === 'preseed'}
+              onchange={() => updateRpi('init_format', 'preseed')}
+              data-testid="rpi-init-preseed" />
+            <span class="radio-mark"></span>
+            Preseed
+            <span class="radio-hint">Trixie+</span>
+          </label>
+          <label class="radio sm" class:active={config.rpiConfig.init_format === 'firstrun'}>
+            <input type="radio" name="init-format" value="firstrun"
+              checked={config.rpiConfig.init_format === 'firstrun'}
+              onchange={() => updateRpi('init_format', 'firstrun')}
+              data-testid="rpi-init-firstrun" />
+            <span class="radio-mark"></span>
+            Firstrun
+            <span class="radio-hint">Bookworm</span>
+          </label>
+        </div>
+        <span class="option-hint">Trixie uses rpi-preseed.toml; Bookworm uses firstrun.sh. Auto detects from the image.</span>
+      </div>
+
+      <!-- Hardware interfaces -->
+      <div class="section-divider"></div>
+      <span class="group-label">Hardware</span>
+
+      <div class="hw-grid" data-testid="rpi-hardware">
+        <label class="hw-toggle">
+          <input type="checkbox" checked={config.rpiConfig.i2c}
+            onchange={() => toggleRpi('i2c')} data-testid="rpi-i2c" />
+          <span class="hw-check"></span>
+          <span class="hw-info">
+            <span class="hw-name">I2C</span>
+            <span class="hw-desc">Sensors, displays, and HATs</span>
+          </span>
+        </label>
+        <label class="hw-toggle">
+          <input type="checkbox" checked={config.rpiConfig.spi}
+            onchange={() => toggleRpi('spi')} data-testid="rpi-spi" />
+          <span class="hw-check"></span>
+          <span class="hw-info">
+            <span class="hw-name">SPI</span>
+            <span class="hw-desc">Displays, ADCs, and add-on boards</span>
+          </span>
+        </label>
+        <label class="hw-toggle">
+          <input type="checkbox" checked={config.rpiConfig.serial}
+            onchange={() => toggleRpi('serial')} data-testid="rpi-serial" />
+          <span class="hw-check"></span>
+          <span class="hw-info">
+            <span class="hw-name">Serial / UART</span>
+            <span class="hw-desc">Serial console or GPS modules</span>
+          </span>
+        </label>
+        <label class="hw-toggle">
+          <input type="checkbox" checked={config.rpiConfig.camera}
+            onchange={() => toggleRpi('camera')} data-testid="rpi-camera" />
+          <span class="hw-check"></span>
+          <span class="hw-info">
+            <span class="hw-name">Camera</span>
+            <span class="hw-desc">CSI camera interface</span>
+          </span>
+        </label>
+        <label class="hw-toggle">
+          <input type="checkbox" checked={config.rpiConfig.one_wire}
+            onchange={() => toggleRpi('one_wire')} data-testid="rpi-one-wire" />
+          <span class="hw-check"></span>
+          <span class="hw-info">
+            <span class="hw-name">1-Wire</span>
+            <span class="hw-desc">Temperature sensors (DS18B20)</span>
+          </span>
+        </label>
+      </div>
     </div>
   {:else if config.workflow === 'linux'}
     <div class="linux-hint" data-testid="linux-hint">
@@ -475,5 +698,74 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-03);
+  }
+  .section-divider {
+    border-top: 1px solid var(--cds-border-subtle);
+    margin: var(--spacing-03) 0 var(--spacing-02);
+  }
+  .hw-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--spacing-02);
+  }
+  .hw-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-02);
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 0.8125rem;
+    transition: background-color 0.1s;
+  }
+  .hw-toggle:hover {
+    background: var(--cds-background-hover);
+  }
+  .hw-toggle input {
+    display: none;
+  }
+  .hw-check {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    border: 2px solid var(--cds-border-strong);
+    flex-shrink: 0;
+    position: relative;
+    transition: border-color 0.1s, background-color 0.1s;
+  }
+  .hw-toggle input:checked + .hw-check {
+    border-color: var(--cds-interactive);
+    background: var(--cds-interactive);
+  }
+  .hw-toggle input:checked + .hw-check::after {
+    content: '';
+    position: absolute;
+    top: 1px;
+    left: 4px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--cds-layer-01);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .hw-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .hw-name {
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .hw-desc {
+    font-size: 0.6875rem;
+    color: var(--cds-text-helper);
+    line-height: 1.3;
+  }
+  .win-config {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-03);
+    padding-left: var(--spacing-03);
   }
 </style>

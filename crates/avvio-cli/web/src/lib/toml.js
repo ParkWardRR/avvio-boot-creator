@@ -53,6 +53,36 @@ export function generateToml(config) {
     lines.push(`timezone = "${config.rpiConfig.timezone}"`);
     lines.push(`keyboard_layout = "${config.rpiConfig.keyboard_layout}"`);
     lines.push(`locale = "${config.rpiConfig.locale}"`);
+    if (config.rpiConfig.passwordless_sudo) {
+      lines.push(`passwordless_sudo = true`);
+    }
+    if (config.rpiConfig.i2c) lines.push(`i2c = true`);
+    if (config.rpiConfig.spi) lines.push(`spi = true`);
+    if (config.rpiConfig.serial) lines.push(`serial = true`);
+    if (config.rpiConfig.camera) lines.push(`camera = true`);
+    if (config.rpiConfig.one_wire) lines.push(`one_wire = true`);
+    if (config.rpiConfig.init_format && config.rpiConfig.init_format !== 'auto') {
+      lines.push(`init_format = "${config.rpiConfig.init_format}"`);
+    }
+  }
+
+  if ((config.workflow === 'win11' || config.workflow === 'windows') && config.windowsConfig?.unattended) {
+    lines.push('');
+    lines.push('[unattended]');
+    if (config.windowsConfig.username) {
+      lines.push(`username = "${escape(config.windowsConfig.username)}"`);
+    }
+    if (config.windowsConfig.password) {
+      lines.push(`password = "${escape(config.windowsConfig.password)}"`);
+    }
+    if (config.windowsConfig.computer_name) {
+      lines.push(`computer_name = "${escape(config.windowsConfig.computer_name)}"`);
+    }
+    lines.push(`timezone = "${config.windowsConfig.timezone}"`);
+    lines.push(`locale = "${config.windowsConfig.locale}"`);
+    if (config.windowsConfig.skip_oobe) {
+      lines.push(`skip_oobe = true`);
+    }
   }
 
   return lines.join('\n') + '\n';
