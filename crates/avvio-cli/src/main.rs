@@ -1390,6 +1390,9 @@ fn cmd_write(
                 if let Err(e) = disk.sync_all() {
                     eprintln!("warning: sync failed: {e}");
                 }
+                if let Err(e) = disk.reread_partition_table() {
+                    eprintln!("warning: partition table re-read failed: {e}");
+                }
                 drop(disk);
                 println!("Image written: {}", target.display());
 

@@ -84,6 +84,30 @@ pub fn plan_multiboot(
     })
 }
 
+fn grub_boot_params(lower_filename: &str) -> (Option<&'static str>, Option<&'static str>, &'static str) {
+    if lower_filename.contains("ubuntu") || lower_filename.contains("pop")
+        || lower_filename.contains("elementary") || lower_filename.contains("zorin")
+    {
+        (Some("/casper/vmlinuz"), Some("/casper/initrd"), "boot=casper quiet splash ---")
+    } else if lower_filename.contains("mint") {
+        (Some("/casper/vmlinuz"), Some("/casper/initrd"), "boot=casper quiet splash ---")
+    } else if lower_filename.contains("debian") || lower_filename.contains("kali") {
+        (Some("/live/vmlinuz"), Some("/live/initrd.img"), "boot=live components quiet splash")
+    } else if lower_filename.contains("fedora") {
+        (Some("/images/pxeboot/vmlinuz"), Some("/images/pxeboot/initrd.img"), "root=live:CDLABEL=Fedora rd.live.image")
+    } else if lower_filename.contains("opensuse") {
+        (Some("/boot/x86_64/loader/linux"), Some("/boot/x86_64/loader/initrd"), "splash=silent quiet")
+    } else if lower_filename.contains("manjaro") {
+        (Some("/boot/vmlinuz-x86_64"), Some("/boot/initramfs-x86_64.img"), "misobasedir=manjaro misolabel=MANJARO quiet splash")
+    } else if lower_filename.contains("arch") {
+        (Some("/arch/boot/x86_64/vmlinuz-linux"), Some("/arch/boot/x86_64/initramfs-linux.img"), "img_dev=/dev/disk/by-label/AVVIO_DATA img_loop=$isofile")
+    } else if lower_filename.contains("nixos") {
+        (Some("/boot/bzImage"), Some("/boot/initrd"), "init=/nix/store/*/init")
+    } else {
+        (None, None, "")
+    }
+}
+
 pub fn generate_grub_config(isos: &[IsoEntry]) -> String {
     let mut cfg = String::new();
     cfg.push_str("set default=0\n");
@@ -97,17 +121,19 @@ pub fn generate_grub_config(isos: &[IsoEntry]) -> String {
     cfg.push_str("\n");
 
     for (i, iso) in isos.iter().enumerate() {
-        cfg.push_str(&format!(
-            "menuentry \"{}\" {{\n",
-            iso.label.replace('"', "'")
-        ));
-        cfg.push_str(&format!(
-            "    set isofile=$iso_dir/{}\n",
-            iso.filename
-        ));
+        let lower = iso.filename.to_ascii_lowercase();
+        let label = iso.label.replace('"', "'");
+        let (kernel, initrd, params) = grub_boot_params(&lower);
+
+        cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
+        cfg.push_str(&format!("    set isofile=$iso_dir/{}\n", iso.filename));
         cfg.push_str("    loopback loop $isofile\n");
-        cfg.push_str("    linux (loop)/casper/vmlinuz boot=casper iso-scan/filename=$isofile quiet splash ---\n");
-        cfg.push_str("    initrd (loop)/casper/initrd\n");
+        if let (Some(k), Some(i_path)) = (kernel, initrd) {
+            cfg.push_str(&format!("    linux (loop){k} {params} iso-scan/filename=$isofile quiet splash ---\n"));
+            cfg.push_str(&format!("    initrd (loop){i_path}\n"));
+        } else {
+            cfg.push_str("    chainloader (loop)+1\n");
+        }
         cfg.push_str("}\n");
         if i < isos.len() - 1 {
             cfg.push_str("\n");
@@ -139,35 +165,17 @@ pub fn generate_grub_config_loopback(isos: &[IsoEntry]) -> String {
         let label = iso.label.replace('"', "'");
         let lower = filename.to_ascii_lowercase();
 
-        if lower.contains("ubuntu") || lower.contains("pop") || lower.contains("mint") {
-            cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
-            cfg.push_str(&format!("    set isofile=$iso_dir/{filename}\n"));
-            cfg.push_str("    loopback loop $isofile\n");
-            cfg.push_str("    linux (loop)/casper/vmlinuz boot=casper iso-scan/filename=$isofile quiet splash ---\n");
-            cfg.push_str("    initrd (loop)/casper/initrd\n");
-            cfg.push_str("}\n");
-        } else if lower.contains("fedora") {
-            cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
-            cfg.push_str(&format!("    set isofile=$iso_dir/{filename}\n"));
-            cfg.push_str("    loopback loop $isofile\n");
-            cfg.push_str("    linux (loop)/images/pxeboot/vmlinuz root=live:CDLABEL=Fedora rd.live.image iso-scan/filename=$isofile\n");
-            cfg.push_str("    initrd (loop)/images/pxeboot/initrd.img\n");
-            cfg.push_str("}\n");
-        } else if lower.contains("arch") {
-            cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
-            cfg.push_str(&format!("    set isofile=$iso_dir/{filename}\n"));
-            cfg.push_str("    loopback loop $isofile\n");
-            cfg.push_str("    linux (loop)/arch/boot/x86_64/vmlinuz-linux img_dev=/dev/disk/by-label/AVVIO_DATA img_loop=$isofile\n");
-            cfg.push_str("    initrd (loop)/arch/boot/x86_64/initramfs-linux.img\n");
-            cfg.push_str("}\n");
+        let (kernel, initrd, params) = grub_boot_params(&lower);
+        cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
+        cfg.push_str(&format!("    set isofile=$iso_dir/{filename}\n"));
+        cfg.push_str("    loopback loop $isofile\n");
+        if let (Some(k), Some(i)) = (kernel, initrd) {
+            cfg.push_str(&format!("    linux (loop){k} {params} iso-scan/filename=$isofile\n"));
+            cfg.push_str(&format!("    initrd (loop){i}\n"));
         } else {
-            // Generic: try to chainload the ISO's own bootloader
-            cfg.push_str(&format!("menuentry \"{label}\" {{\n"));
-            cfg.push_str(&format!("    set isofile=$iso_dir/{filename}\n"));
-            cfg.push_str("    loopback loop $isofile\n");
             cfg.push_str("    chainloader (loop)+1\n");
-            cfg.push_str("}\n");
         }
+        cfg.push_str("}\n");
 
         if i < isos.len() - 1 {
             cfg.push_str("\n");

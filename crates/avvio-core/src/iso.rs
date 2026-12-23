@@ -213,13 +213,29 @@ pub fn parse_iso(path: &Path) -> Result<IsoInfo> {
         let distro = if has_casper {
             if lower_files.iter().any(|(p, _, _)| p.contains("pop-os")) {
                 Some("Pop!_OS".to_string())
+            } else if lower_files.iter().any(|(p, _, _)| p.contains("elementary")) {
+                Some("elementary OS".to_string())
+            } else if lower_files.iter().any(|(p, _, _)| p.contains("zorin")) {
+                Some("Zorin OS".to_string())
             } else {
                 Some("Ubuntu".to_string())
             }
+        } else if lower_files.iter().any(|(p, _, _)| p.contains("linuxmint") || p.contains("mint")) {
+            Some("Linux Mint".to_string())
         } else if lower_files.iter().any(|(p, _, _)| p.contains("/fedora")) {
             Some("Fedora".to_string())
         } else if lower_files.iter().any(|(p, _, d)| *d && p == "/arch") {
             Some("Arch Linux".to_string())
+        } else if lower_files.iter().any(|(p, _, _)| p.contains("manjaro")) {
+            Some("Manjaro".to_string())
+        } else if volume_id_upper.contains("DEBIAN") || lower_files.iter().any(|(p, _, _)| p.contains(".debian")) {
+            Some("Debian".to_string())
+        } else if volume_id_upper.contains("OPENSUSE") || lower_files.iter().any(|(p, _, _)| p.contains("opensuse")) {
+            Some("openSUSE".to_string())
+        } else if lower_files.iter().any(|(p, _, _)| p.contains("kali")) {
+            Some("Kali Linux".to_string())
+        } else if volume_id_upper.contains("NIXOS") || lower_files.iter().any(|(p, _, _)| p.contains("nixos")) {
+            Some("NixOS".to_string())
         } else {
             None
         };
@@ -388,24 +404,28 @@ fn read_udf_dir(
         // Embedded: directory data is in the allocation descriptor area itself
         ad_data.to_vec()
     } else {
-        // Short or long allocation descriptors — read the first extent
-        let (extent_lbn, extent_len) = if icb_flags == 0 && ad_data.len() >= 8 {
-            let ext_len = udf_u32(ad_data, 0) & 0x3FFF_FFFF;
-            let ext_pos = udf_u32(ad_data, 4);
-            (ext_pos, ext_len)
-        } else if icb_flags == 1 && ad_data.len() >= 16 {
-            let ext_len = udf_u32(ad_data, 0) & 0x3FFF_FFFF;
-            let ext_pos = udf_u32(ad_data, 4);
-            (ext_pos, ext_len)
-        } else {
+        // Short or long allocation descriptors — read all extents
+        let ad_entry_size: usize = if icb_flags == 0 { 8 } else if icb_flags == 1 { 16 } else { return Ok(()); };
+        if ad_data.len() < ad_entry_size {
             return Ok(());
-        };
-        let abs_offset = (part_start + extent_lbn as u64) * sector_size;
-        let read_len = (extent_len as usize).min(256 * sector_size as usize);
-        file.seek(SeekFrom::Start(abs_offset)).map_err(Error::Io)?;
-        let mut buf = vec![0u8; read_len];
-        file.read_exact(&mut buf).map_err(Error::Io)?;
-        buf
+        }
+        let mut combined = Vec::new();
+        let mut off = 0;
+        while off + ad_entry_size <= ad_data.len() {
+            let ext_len = udf_u32(ad_data, off) & 0x3FFF_FFFF;
+            let ext_pos = udf_u32(ad_data, off + 4);
+            if ext_len == 0 {
+                break;
+            }
+            let abs_offset = (part_start + ext_pos as u64) * sector_size;
+            let read_len = (ext_len as usize).min(256 * sector_size as usize);
+            file.seek(SeekFrom::Start(abs_offset)).map_err(Error::Io)?;
+            let mut buf = vec![0u8; read_len];
+            file.read_exact(&mut buf).map_err(Error::Io)?;
+            combined.extend_from_slice(&buf);
+            off += ad_entry_size;
+        }
+        combined
     };
 
     // Parse File Identifier Descriptors (FIDs) in the directory data

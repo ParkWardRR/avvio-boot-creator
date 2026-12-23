@@ -37,6 +37,10 @@ impl DiskWriter {
     pub fn sync_all(&self) -> io::Result<()> {
         platform::sync_file(&self.file)
     }
+
+    pub fn reread_partition_table(&self) -> io::Result<()> {
+        platform::reread_partition_table(&self.file)
+    }
 }
 
 impl Seek for DiskWriter {
@@ -101,6 +105,9 @@ pub fn open_file_as_disk(path: &Path, size: u64) -> PlatformResult<DiskWriter> {
 mod platform {
     use super::*;
     use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::io::AsRawFd;
+
+    const BLKRRPART: libc::c_ulong = 0x125F;
 
     pub fn open_disk_platform(device: &BlockDevice) -> PlatformResult<DiskWriter> {
         unmount_partitions(&device.name)?;
@@ -129,6 +136,15 @@ mod platform {
 
     pub fn sync_file(file: &std::fs::File) -> io::Result<()> {
         file.sync_all()
+    }
+
+    pub fn reread_partition_table(file: &std::fs::File) -> io::Result<()> {
+        let ret = unsafe { libc::ioctl(file.as_raw_fd(), BLKRRPART) };
+        if ret == -1 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 
     fn unmount_partitions(device_name: &str) -> PlatformResult<()> {
@@ -205,6 +221,10 @@ mod platform {
             Ok(())
         }
     }
+
+    pub fn reread_partition_table(_file: &std::fs::File) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -219,6 +239,10 @@ mod platform {
 
     pub fn sync_file(file: &std::fs::File) -> io::Result<()> {
         file.sync_all()
+    }
+
+    pub fn reread_partition_table(_file: &std::fs::File) -> io::Result<()> {
+        Ok(())
     }
 }
 

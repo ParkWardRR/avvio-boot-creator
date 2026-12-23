@@ -184,7 +184,7 @@ mod platform {
                     continue;
                 }
                 if let Some(name) = extract_string_value(trimmed) {
-                    if !name.contains('s') || name == name.trim_end_matches(|c: char| c.is_ascii_digit()) {
+                    if is_whole_disk(&name) {
                         names.push(name);
                     }
                 }
@@ -194,6 +194,11 @@ mod platform {
         names.sort();
         names.dedup();
         names
+    }
+
+    fn is_whole_disk(name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("disk") else { return false };
+        rest.chars().all(|c| c.is_ascii_digit()) && !rest.is_empty()
     }
 
     fn query_disk_info(disk_name: &str) -> PlatformResult<BlockDevice> {
@@ -207,10 +212,25 @@ mod platform {
         }
 
         let plist = String::from_utf8_lossy(&output.stdout);
+
+        let is_virtual = plist_string(&plist, "VirtualOrPhysical").as_deref() == Some("Virtual");
+        if is_virtual {
+            return Err(PlatformError::DeviceNotFound(format!(
+                "{disk_name} is a synthesized/virtual disk"
+            )));
+        }
+
+        let protocol = plist_string(&plist, "Protocol");
+        if protocol.as_deref() == Some("Disk Image") {
+            return Err(PlatformError::DeviceNotFound(format!(
+                "{disk_name} is a disk image"
+            )));
+        }
+
         let removable = plist_bool(&plist, "RemovableMedia")
             || plist_bool(&plist, "Removable")
             || plist_bool(&plist, "Ejectable")
-            || plist_string(&plist, "Protocol").as_deref() == Some("USB");
+            || protocol.as_deref() == Some("USB");
         let size = plist_integer(&plist, "TotalSize");
         let model = plist_string(&plist, "MediaName").unwrap_or_default();
         let sector_size = plist_integer(&plist, "DeviceBlockSize") as u32;

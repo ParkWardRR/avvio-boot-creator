@@ -216,7 +216,7 @@ createType="monolithicFlat"
 RW {total_sectors} FLAT "{flat_filename}" 0
 
 # The Disk Data Base
-ddb.virtualHWVersion = "4"
+ddb.virtualHWVersion = "6"
 ddb.geometry.cylinders = "{cylinders}"
 ddb.geometry.heads = "16"
 ddb.geometry.sectors = "63"
@@ -671,7 +671,7 @@ mod tests {
         assert!(desc.contains("version=1"));
         assert!(desc.contains("createType=\"monolithicFlat\""));
         assert!(desc.contains("ddb.adapterType = \"ide\""));
-        assert!(desc.contains("ddb.virtualHWVersion = \"4\""));
+        assert!(desc.contains("ddb.virtualHWVersion = \"6\""));
     }
 
     #[test]
