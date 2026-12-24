@@ -34,6 +34,20 @@
       return;
     }
 
+    if (selectedSource && selectedSource.os === 'windows') {
+      config.isoInfo = null;
+      config.workflow = selectedSource.edition === 'win11' ? 'win11' : 'windows';
+      config.options = { ...config.options, scheme: 'gpt', win11_bypass: selectedSource.edition === 'win11', ms2023_bootloaders: true };
+      return;
+    }
+
+    if (path.startsWith('#') && path.includes('--edition win')) {
+      config.isoInfo = null;
+      config.workflow = path.includes('win11') ? 'win11' : 'windows';
+      config.options = { ...config.options, scheme: 'gpt', win11_bypass: path.includes('win11'), ms2023_bootloaders: true };
+      return;
+    }
+
     if (path.startsWith('#') && path.includes('raspberrypi.com')) {
       const src = DOWNLOAD_SOURCES.find(s => s.os === 'rpi' && path.includes(s.url));
       if (src) {
